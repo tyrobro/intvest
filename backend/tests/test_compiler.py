@@ -51,7 +51,7 @@ def test_and_group():
 def test_warm_up_days_never_signal():
     strategy = make(
         {"type": "comparison", "left": {"type": "sma", "period": 3},
-         "operator": ">", "right": number(0)},
+         "operator": ">", "right": number(0.5)},
     )
     signals = compile_signals(strategy, prices(1, 2, 3, 4))
     assert signals["entry"].tolist() == [False, False, True, True]

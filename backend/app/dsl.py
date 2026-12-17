@@ -57,6 +57,22 @@ Operand = Annotated[
 ]
 
 
+def check_operands(left, right):
+    """Rejects rules that could never mean anything."""
+    if left.type == "value" and right.type == "value":
+        raise ValueError("A condition cannot compare two fixed numbers")
+    for item, other in ((left, right), (right, left)):
+        if other.type != "value":
+            continue
+        if item.type in ("price", "sma", "ema", "atr") and other.value <= 0:
+            raise ValueError(
+                f"{item.text()} is always above zero, so comparing it with "
+                f"{other.value:g} is meaningless. A percentage loss belongs "
+                "only in stop_loss_pct.")
+        if item.type == "rsi" and not 0 <= other.value <= 100:
+            raise ValueError("RSI is always between 0 and 100")
+
+
 class Comparison(Model):
     type: Literal["comparison"]
     left: Operand
@@ -64,9 +80,8 @@ class Comparison(Model):
     right: Operand
 
     @model_validator(mode="after")
-    def check_operands(self):
-        if self.left.type == "value" and self.right.type == "value":
-            raise ValueError("A condition cannot compare two fixed numbers")
+    def check(self):
+        check_operands(self.left, self.right)
         return self
 
     def text(self):
@@ -80,9 +95,8 @@ class Crossover(Model):
     right: Operand
 
     @model_validator(mode="after")
-    def check_operands(self):
-        if self.left.type == "value" and self.right.type == "value":
-            raise ValueError("A condition cannot compare two fixed numbers")
+    def check(self):
+        check_operands(self.left, self.right)
         return self
 
     def text(self):
@@ -92,7 +106,6 @@ class Crossover(Model):
             f"({left.text()} {now} {right.text()} AND "
             f"{left.text('t-1')} {before} {right.text('t-1')})"
         )
-
 
 class Group(Model):
     type: Literal["group"]

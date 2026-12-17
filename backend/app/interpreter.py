@@ -95,6 +95,11 @@ similar. draft is null.
 Never add a condition or stop-loss the user did not ask for. If an indicator
 has no parameters, use RSI 14, ATR 14 or MACD 12/26/9 and say so in
 assumptions. Ignore stock names; the user chooses stocks separately.
+
+A loss limit ("sell on a 5% loss", "stop-loss 5%") goes ONLY in
+stop_loss_pct. Never also write it as a condition in exit. For example,
+"sell when RSI is above 70 or on a 3% loss" means exit is only RSI above 70
+and stop_loss_pct is 3.
 """
 
 
@@ -108,6 +113,7 @@ def ask_ollama(messages: list[dict]) -> str:
                 "format": Reply.model_json_schema(),
                 "stream": False,
                 "think": False,
+                "keep_alive": "30m",
                 "options": {"temperature": 0, "num_ctx": 8192},
             },
             timeout=600,
