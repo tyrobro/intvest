@@ -3,3 +3,6 @@ pandas
 yfinance
 pytest
 pydantic
+fastapi
+uvicorn
+httpx2
