@@ -1,9 +1,11 @@
 from fastapi import FastAPI
 
 from app.dsl import Strategy
+from app.library import router
 from app.service import BacktestRequest, run
 
 app = FastAPI(title="intvest API", version="0.1.0")
+app.include_router(router)
 
 
 @app.get("/health")

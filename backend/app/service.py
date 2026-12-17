@@ -17,10 +17,9 @@ Symbol = Annotated[str, StringConstraints(
     strip_whitespace=True, to_upper=True, pattern=r"^[A-Za-z0-9&-]{1,20}$")]
 
 
-class BacktestRequest(BaseModel):
+class BacktestSettings(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
 
-    strategy: Strategy
     symbols: list[Symbol] = Field(min_length=1, max_length=50)
     start: date = date(2019, 1, 1)
     end: date | None = None
@@ -28,6 +27,10 @@ class BacktestRequest(BaseModel):
     fraction: float = Field(default=1.0, gt=0, le=1)
     cost_pct: float = Field(default=0.15, ge=0, le=5)
     slippage_pct: float = Field(default=0.05, ge=0, le=5)
+
+
+class BacktestRequest(BacktestSettings):
+    strategy: Strategy
 
 
 def assumptions(request: BacktestRequest) -> list[str]:
