@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "name": "SMA crossover with RSI filter",
+  "entry": {
+    "type": "group",
+    "operator": "AND",
+    "conditions": [
+      {
+        "type": "crossover",
+        "left": {"type": "sma", "period": 20},
+        "direction": "above",
+        "right": {"type": "sma", "period": 50}
+      },
+      {
+        "type": "comparison",
+        "left": {"type": "rsi", "period": 14},
+        "operator": ">",
+        "right": {"type": "value", "value": 50}
+      }
+    ]
+  },
+  "exit": {
+    "type": "crossover",
+    "left": {"type": "sma", "period": 20},
+    "direction": "below",
+    "right": {"type": "sma", "period": 50}
+  },
+  "stop_loss_pct": 5
+}
