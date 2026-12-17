@@ -1,0 +1,107 @@
+"""Simulates one stock, long-only, one position at a time."""
+import math
+from dataclasses import dataclass
+
+import pandas as pd
+
+TRADE_COLUMNS = ["entry_date", "entry_price", "shares", "exit_date",
+                 "exit_price", "reason", "pnl", "return_pct"]
+
+
+@dataclass(frozen=True)
+class Settings:
+    capital: float = 100_000
+    fraction: float = 1.0       # share of available cash used per trade
+    cost_pct: float = 0.15      # charged on each side
+    slippage_pct: float = 0.05  # price moves against you on each side
+
+    def __post_init__(self):
+        if self.capital <= 0:
+            raise ValueError("Capital must be positive")
+        if not 0 < self.fraction <= 1:
+            raise ValueError("Fraction must be above 0 and at most 1")
+        if self.cost_pct < 0 or self.slippage_pct < 0:
+            raise ValueError("Costs and slippage cannot be negative")
+
+
+@dataclass
+class Result:
+    equity: pd.Series
+    in_market: pd.Series
+    trades: pd.DataFrame
+
+
+def _record(position, exit_date, exit_price, value, reason):
+    pnl = value - position["paid"]
+    return {
+        "entry_date": position["date"], "entry_price": position["price"],
+        "shares": position["shares"], "exit_date": exit_date,
+        "exit_price": exit_price, "reason": reason, "pnl": pnl,
+        "return_pct": 100 * pnl / position["paid"],
+    }
+
+
+def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
+                 stop_loss_pct: float | None = None,
+                 settings: Settings = Settings()) -> Result:
+    cost = settings.cost_pct / 100
+    slip = settings.slippage_pct / 100
+    cash = settings.capital
+    position = None
+    pending = None  # order decided at yesterday's close
+    trades, equity, in_market = [], [], []
+
+    def sell(day, price, reason):
+        nonlocal cash, position
+        fill = price * (1 - slip)
+        value = position["shares"] * fill * (1 - cost)
+        cash += value
+        trades.append(_record(position, day, fill, value, reason))
+        position = None
+
+    for bar, signal in zip(df.itertuples(), signals.loc[df.index].itertuples()):
+        day = bar.Index
+
+        # 1. Orders from yesterday are filled at today's open.
+        if pending == "sell":
+            stop = position["stop"]
+            gapped = stop is not None and bar.open <= stop
+            sell(day, bar.open, "stop-loss" if gapped else "signal")
+        elif pending == "buy":
+            fill = bar.open * (1 + slip)
+            shares = math.floor(cash * settings.fraction / (fill * (1 + cost)))
+            if shares > 0:
+                paid = shares * fill * (1 + cost)
+                cash -= paid
+                stop = (fill * (1 - stop_loss_pct / 100)
+                        if stop_loss_pct else None)
+                position = {"date": day, "price": fill, "shares": shares,
+                            "paid": paid, "stop": stop}
+        held = position is not None
+
+        # 2. Stop-loss during the day. A gap below the stop fills at the open.
+        if position and position["stop"] is not None:
+            if bar.low <= position["stop"]:
+                sell(day, min(bar.open, position["stop"]), "stop-loss")
+
+        # 3. Value the account at the close.
+        holding = position["shares"] * bar.close if position else 0
+        equity.append(cash + holding)
+        in_market.append(held)
+
+        # 4. Decide tomorrow's order. Exit wins if both signals are true.
+        if position:
+            pending = "sell" if signal.exit else None
+        else:
+            pending = "buy" if signal.entry and not signal.exit else None
+
+    if position:  # still open: show its value, but it is not a closed trade
+        last = df["close"].iloc[-1]
+        trades.append(_record(position, None, last,
+                              position["shares"] * last, "open"))
+
+    return Result(
+        pd.Series(equity, index=df.index),
+        pd.Series(in_market, index=df.index),
+        pd.DataFrame(trades, columns=TRADE_COLUMNS),
+    )

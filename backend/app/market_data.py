@@ -50,3 +50,15 @@ def load_prices(symbol: str, start: str, end: str | None = None,
     CACHE_DIR.mkdir(exist_ok=True)
     df.to_csv(path)
     return df
+
+def download(symbol: str, start: str, end: str) -> pd.DataFrame:
+    """Download adjusted daily NSE candles. The end date is excluded."""
+    ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
+    raw = yf.Ticker(ticker).history(
+        start=start, end=end, interval="1d", auto_adjust=True
+    )
+    if raw.empty:
+        raise ValueError(f"No data for {symbol}. Check the symbol and dates.")
+    df = raw.rename(columns=str.lower)[PRICES + ["volume"]]
+    df.index = pd.DatetimeIndex(df.index.date, name="date")
+    return df
