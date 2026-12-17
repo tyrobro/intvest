@@ -2,3 +2,5 @@
 __pycache__/
 data_cache/
 results/
+.env
+strategies/

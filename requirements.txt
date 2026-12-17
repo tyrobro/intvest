@@ -6,3 +6,6 @@ pydantic
 fastapi
 uvicorn
 httpx2
+sqlalchemy
+psycopg[binary]
+python-dotenv
