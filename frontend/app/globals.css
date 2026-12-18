@@ -1,0 +1,14 @@
+:root { color-scheme: light dark; }
+body { font-family: system-ui, sans-serif; margin: 0; }
+main { max-width: 760px; margin: auto; padding: 24px 16px; }
+section, form { border: 1px solid #8884; border-radius: 8px; padding: 16px; margin: 16px 0; }
+textarea, input { display: block; width: 100%; box-sizing: border-box; margin: 4px 0 12px; padding: 8px; font: inherit; }
+button { padding: 8px 14px; font: inherit; cursor: pointer; }
+pre { white-space: pre-wrap; }
+.said { font-weight: 600; }
+.warn { color: #d97706; }
+.scroll { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 6px; border-bottom: 1px solid #8884; }
+svg { width: 100%; }
+polyline { fill: none; stroke-width: 1.5; }
