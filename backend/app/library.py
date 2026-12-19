@@ -89,7 +89,7 @@ def run_version(version_id: int, settings: BacktestSettings, db: Db):
     version = find(db, StrategyVersion, version_id)
     report = run(BacktestRequest(
         strategy=Strategy.model_validate(version.definition),
-        **settings.model_dump()))
+        **settings.model_dump()), with_candles=False)
     if not report["results"]:
         raise HTTPException(422, report["errors"])
     saved = BacktestRun(version_id=version.id, report=report,

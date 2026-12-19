@@ -25,7 +25,7 @@ def arguments():
     parser.add_argument("--end")
     parser.add_argument("--capital", type=float, default=100_000)
     parser.add_argument("--fraction", type=float, default=1.0)
-    parser.add_argument("--cost", type=float, default=0.15)
+    parser.add_argument("--brokerage", type=float, default=0.0)
     parser.add_argument("--slippage", type=float, default=0.05)
     return parser.parse_args()
 
@@ -68,7 +68,7 @@ def main():
     report = run(BacktestRequest(
         strategy=strategy, symbols=args.symbols, start=args.start,
         end=args.end, capital=args.capital, fraction=args.fraction,
-        cost_pct=args.cost, slippage_pct=args.slippage,
+        cost_pct=args.brokerage, slippage_pct=args.slippage,
     ))
 
     print(report["rules"])

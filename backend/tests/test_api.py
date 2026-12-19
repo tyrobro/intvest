@@ -65,3 +65,18 @@ def test_one_bad_symbol_does_not_stop_the_rest():
 ])
 def test_bad_requests_are_rejected(extra):
     assert post(**extra).status_code == 422
+    
+    
+def test_report_has_what_the_charts_need():
+    result = post().json()["results"][0]
+    assert {"time", "open", "high", "low", "close"} <= set(result["candles"][0])
+    assert "drawdown" in result["equity_curve"][0]
+    money = result["money"]
+    assert money["gross_profit"] - money["charges"] - money["slippage"] \
+        - money["tax"] == pytest.approx(money["net_profit"], abs=0.02)
+
+
+def test_higher_charges_reduce_profit():
+    cheap = post(stt_pct=0, dp_charge=0).json()["results"][0]["money"]
+    dear = post(stt_pct=0.5, dp_charge=100).json()["results"][0]["money"]
+    assert dear["net_profit"] < cheap["net_profit"]

@@ -12,15 +12,16 @@ TRADE_COLUMNS = ["entry_date", "entry_price", "shares", "exit_date",
 class Settings:
     capital: float = 100_000
     fraction: float = 1.0       # share of available cash used per trade
-    cost_pct: float = 0.15      # charged on each side
+    cost_pct: float = 0.15      # percentage charges on each side
     slippage_pct: float = 0.05  # price moves against you on each side
+    sell_fee: float = 0.0       # flat rupees per sale, such as the DP charge
 
     def __post_init__(self):
         if self.capital <= 0:
             raise ValueError("Capital must be positive")
         if not 0 < self.fraction <= 1:
             raise ValueError("Fraction must be above 0 and at most 1")
-        if self.cost_pct < 0 or self.slippage_pct < 0:
+        if min(self.cost_pct, self.slippage_pct, self.sell_fee) < 0:
             raise ValueError("Costs and slippage cannot be negative")
 
 
@@ -29,6 +30,8 @@ class Result:
     equity: pd.Series
     in_market: pd.Series
     trades: pd.DataFrame
+    charges: float = 0.0    # fees and taxes paid, in rupees
+    slippage: float = 0.0   # rupees lost to slippage
 
 
 def _record(position, exit_date, exit_price, value, reason):
@@ -50,11 +53,16 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
     position = None
     pending = None  # order decided at yesterday's close
     trades, equity, in_market = [], [], []
+    fees = slipped = 0.0
 
     def sell(day, price, reason):
-        nonlocal cash, position
+        nonlocal cash, position, fees, slipped
         fill = price * (1 - slip)
-        value = position["shares"] * fill * (1 - cost)
+        gross = position["shares"] * fill
+        fee = gross * cost + settings.sell_fee
+        fees += fee
+        slipped += position["shares"] * (price - fill)
+        value = gross - fee
         cash += value
         trades.append(_record(position, day, fill, value, reason))
         position = None
@@ -73,6 +81,8 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
             if shares > 0:
                 paid = shares * fill * (1 + cost)
                 cash -= paid
+                fees += shares * fill * cost
+                slipped += shares * (fill - bar.open)
                 stop = (fill * (1 - stop_loss_pct / 100)
                         if stop_loss_pct else None)
                 position = {"date": day, "price": fill, "shares": shares,
@@ -104,4 +114,6 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
         pd.Series(equity, index=df.index),
         pd.Series(in_market, index=df.index),
         pd.DataFrame(trades, columns=TRADE_COLUMNS),
+        charges=fees,
+        slippage=slipped,
     )

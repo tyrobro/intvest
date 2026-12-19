@@ -1,0 +1,52 @@
+import pandas as pd
+import pytest
+
+from app.engine import Settings, run_backtest
+from app.money import tax_estimate
+
+
+def trade(entry, exit_, pnl):
+    return {"entry_date": pd.Timestamp(entry), "exit_date": pd.Timestamp(exit_),
+            "pnl": pnl, "reason": "signal"}
+
+
+def tax(*trades, exemption=125_000, cess=0):
+    return tax_estimate(pd.DataFrame(trades), 20, 12.5, exemption, cess)
+
+
+def test_short_term_gain_is_taxed_at_the_short_term_rate():
+    assert tax(trade("2024-05-01", "2024-06-01", 10_000)) == pytest.approx(2000)
+
+
+def test_long_term_gain_uses_the_yearly_exemption():
+    gain = trade("2023-01-01", "2024-05-01", 225_000)
+    assert tax(gain) == pytest.approx(100_000 * 0.125)
+
+
+def test_short_term_loss_reduces_long_term_gain_in_the_same_year():
+    loss = trade("2024-05-01", "2024-06-01", -20_000)
+    gain = trade("2023-01-01", "2024-07-01", 150_000)
+    assert tax(loss, gain) == pytest.approx((150_000 - 20_000 - 125_000) * 0.125)
+
+
+def test_losses_do_not_cross_financial_years():
+    loss = trade("2024-05-01", "2024-06-01", -20_000)   # FY 2024-25
+    gain = trade("2025-04-10", "2025-05-01", 10_000)    # FY 2025-26
+    assert tax(loss, gain) == pytest.approx(2000)
+
+
+def test_open_trades_are_not_taxed_and_cess_is_added():
+    open_trade = {**trade("2024-05-01", "2024-06-01", 10_000), "reason": "open"}
+    assert tax(open_trade) == 0
+    assert tax(trade("2024-05-01", "2024-06-01", 10_000), cess=4) == pytest.approx(2080)
+
+
+def test_engine_reports_charges_and_the_flat_sale_fee():
+    days = pd.date_range("2024-01-01", periods=4)
+    df = pd.DataFrame(100.0, index=days, columns=["open", "low", "close"])
+    signals = pd.DataFrame({"entry": [True, False, False, False],
+                            "exit": [False, True, False, False]}, index=days)
+    settings = Settings(capital=1000, cost_pct=1, slippage_pct=0, sell_fee=5)
+    result = run_backtest(df, signals, None, settings)
+    assert result.charges == pytest.approx(9 + 9 + 5)   # buy, sell, flat fee
+    assert result.trades.iloc[0].pnl == pytest.approx(-23)
