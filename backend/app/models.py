@@ -25,7 +25,8 @@ class SavedStrategy(Base):
     description: Mapped[str | None] = mapped_column(Text)
     created_at: Mapped[datetime] = created()
     versions: Mapped[list["StrategyVersion"]] = relationship(
-        back_populates="strategy", order_by="StrategyVersion.number")
+        back_populates="strategy", order_by="StrategyVersion.number",
+        cascade="all, delete-orphan")
 
 
 class StrategyVersion(Base):
@@ -39,6 +40,9 @@ class StrategyVersion(Base):
     definition: Mapped[dict] = mapped_column(Document)
     created_at: Mapped[datetime] = created()
     strategy: Mapped[SavedStrategy] = relationship(back_populates="versions")
+    runs: Mapped[list["BacktestRun"]] = relationship(
+        cascade="all, delete-orphan"
+    )
 
 
 class BacktestRun(Base):

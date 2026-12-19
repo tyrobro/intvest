@@ -14,11 +14,13 @@ async function request(path: string, init?: RequestInit) {
   return data;
 }
 
-export const get = (path: string) => request(path);
+const withBody = (method: string, body: unknown): RequestInit => ({
+  method,
+  headers: { "Content-Type": "application/json" },
+  body: JSON.stringify(body),
+});
 
-export const post = (path: string, body: unknown) =>
-  request(path, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-  });
+export const get = (path: string) => request(path);
+export const post = (path: string, body: unknown) => request(path, withBody("POST", body));
+export const patch = (path: string, body: unknown) => request(path, withBody("PATCH", body));
+export const del = (path: string) => request(path, { method: "DELETE" });

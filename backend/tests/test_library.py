@@ -76,3 +76,27 @@ def test_unknown_ids(client):
     assert client.get("/strategies/99").status_code == 404
     assert client.get("/backtests/99").status_code == 404
     
+def test_rename_updates_the_name_everywhere(client):
+    saved = save(client)
+    url = f"/strategies/{saved['id']}"
+    renamed = client.patch(url, json={"name": "  My RSI idea  "}).json()
+    assert renamed["name"] == "My RSI idea"
+    assert renamed["versions"][0]["rules"].startswith("My RSI idea")
+    assert client.patch(url, json={"name": "   "}).status_code == 422
+
+    version = client.post(f"{url}/versions", json=STRATEGY).json()
+    assert version["definition"]["name"] == "My RSI idea"
+
+
+def test_delete_removes_versions_and_results(client):
+    saved = save(client)
+    version_id = saved["versions"][0]["id"]
+    run_id = client.post(f"/versions/{version_id}/backtests",
+                         json={"symbols": ["TCS"]}).json()["run_id"]
+
+    assert client.delete(f"/strategies/{saved['id']}").status_code == 204
+    assert client.get(f"/strategies/{saved['id']}").status_code == 404
+    assert client.get(f"/backtests/{run_id}").status_code == 404
+    assert client.get(f"/versions/{version_id}/backtests").status_code == 404
+    assert client.get("/strategies").json() == []
+    assert client.delete(f"/strategies/{saved['id']}").status_code == 404

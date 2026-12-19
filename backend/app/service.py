@@ -12,6 +12,7 @@ from app.engine import Settings, run_backtest
 from app.market_data import load_prices, suspicious_rows
 from app.metrics import performance, trade_stats
 from app.money import summarise
+from app.symbols import check_symbol
 
 # Strict pattern: symbols end up in cache file names.
 Symbol = Annotated[str, StringConstraints(
@@ -143,6 +144,7 @@ def run(request: BacktestRequest, with_candles: bool = True) -> dict:
     results, errors = [], []
     for symbol in dict.fromkeys(request.symbols):  # drops duplicates
         try:
+            check_symbol(symbol)
             results.append(run_symbol(symbol, request, with_candles))
         except ValueError as error:
             errors.append({"symbol": symbol, "message": str(error)})

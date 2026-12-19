@@ -2,7 +2,7 @@
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -13,6 +13,13 @@ from app.service import BacktestRequest, BacktestSettings, run
 
 router = APIRouter()
 Db = Annotated[Session, Depends(get_session)]
+
+
+class Rename(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: Annotated[str, StringConstraints(
+        strip_whitespace=True, min_length=1, max_length=100)]
 
 
 class NewStrategy(BaseModel):
@@ -34,13 +41,19 @@ def new_version(number: int, strategy: Strategy) -> StrategyVersion:
         number=number, definition=strategy.model_dump(mode="json"))
 
 
+def shown(version: StrategyVersion) -> Strategy:
+    """The version with the strategy's current name, so renames show up."""
+    return Strategy.model_validate(
+        {**version.definition, "name": version.strategy.name})
+
+
 def version_view(version: StrategyVersion) -> dict:
     return {
         "id": version.id,
         "number": version.number,
         "created_at": version.created_at,
         "definition": version.definition,
-        "rules": Strategy.model_validate(version.definition).describe(),
+        "rules": shown(version).describe(),
     }
 
 
@@ -75,9 +88,25 @@ def get_strategy(strategy_id: int, db: Db):
     return strategy_view(find(db, SavedStrategy, strategy_id))
 
 
+@router.patch("/strategies/{strategy_id}")
+def rename_strategy(strategy_id: int, body: Rename, db: Db):
+    saved = find(db, SavedStrategy, strategy_id)
+    saved.name = body.name
+    db.commit()
+    return strategy_view(saved)
+
+
+@router.delete("/strategies/{strategy_id}", status_code=204)
+def delete_strategy(strategy_id: int, db: Db):
+    """Removes the strategy with all its versions and saved results."""
+    db.delete(find(db, SavedStrategy, strategy_id))
+    db.commit()
+
+
 @router.post("/strategies/{strategy_id}/versions", status_code=201)
 def add_version(strategy_id: int, strategy: Strategy, db: Db):
     saved = find(db, SavedStrategy, strategy_id)
+    strategy = strategy.model_copy(update={"name": saved.name})
     version = new_version(saved.versions[-1].number + 1, strategy)
     saved.versions.append(version)
     db.commit()
@@ -88,7 +117,7 @@ def add_version(strategy_id: int, strategy: Strategy, db: Db):
 def run_version(version_id: int, settings: BacktestSettings, db: Db):
     version = find(db, StrategyVersion, version_id)
     report = run(BacktestRequest(
-        strategy=Strategy.model_validate(version.definition),
+        strategy=shown(version),
         **settings.model_dump()), with_candles=False)
     if not report["results"]:
         raise HTTPException(422, report["errors"])

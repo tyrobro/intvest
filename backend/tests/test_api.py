@@ -80,3 +80,10 @@ def test_higher_charges_reduce_profit():
     cheap = post(stt_pct=0, dp_charge=0).json()["results"][0]["money"]
     dear = post(stt_pct=0.5, dp_charge=100).json()["results"][0]["money"]
     assert dear["net_profit"] < cheap["net_profit"]
+    
+def test_unknown_symbol_is_reported_with_a_suggestion(monkeypatch):
+    from app import symbols
+    monkeypatch.setattr(symbols, "listed_symbols", lambda: {"RELIANCE", "TCS"})
+    body = post(symbols=["RELAINCE", "TCS"]).json()
+    assert [r["symbol"] for r in body["results"]] == ["TCS"]
+    assert "Did you mean RELIANCE" in body["errors"][0]["message"]

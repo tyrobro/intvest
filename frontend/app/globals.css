@@ -133,3 +133,5 @@ main label { margin-bottom: 10px; }
   .runbar, .grid2, .kpis { grid-template-columns: 1fr; }
   .chart { height: 460px; }
 }
+
+button.danger { background: transparent; border: 1px solid var(--red); color: var(--red); }
