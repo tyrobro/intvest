@@ -5,6 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, ConfigDict, Field
 
 from app.dsl import Strategy
+from app.export import generate
 from app.interpreter import OllamaError, interpret
 from app.library import router
 from app.service import BacktestRequest, run
@@ -29,7 +30,12 @@ class Message(BaseModel):
 class InterpretRequest(BaseModel):
     messages: list[Message] = Field(min_length=1, max_length=20)
 
+class ExportRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
 
+    strategy: Strategy
+    language: Literal["python", "rust", "javascript", "cpp", "go", "java"]
+    
 @app.get("/health")
 def health():
     return {"status": "ok"}
@@ -42,6 +48,9 @@ def interpret_idea(request: InterpretRequest):
     except OllamaError as error:
         raise HTTPException(503, str(error))
 
+@app.post("/export")
+def export_code(request: ExportRequest):
+    return generate(request.strategy, request.language)
 
 @app.post("/strategies/validate")
 def validate_strategy(strategy: Strategy):
