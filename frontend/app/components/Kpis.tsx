@@ -55,6 +55,9 @@ export default function Kpis({ result }: { result: any }) {
           <span>Slippage <b>−{inr(m.slippage).replace("−", "")}</b></span>
           <span>Est. tax <b>−{inr(m.tax).replace("−", "")}</b></span>
         </div>
+        {m.dividends > 0 && (
+          <div className="muted">Includes {inr(m.dividends)} of dividends received</div>
+        )}
         <div className="muted">
           {inr2(m.starting)} becomes {inr2(m.ending_value)}
         </div>

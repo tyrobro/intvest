@@ -59,12 +59,14 @@ def listed_symbols() -> set[str] | None:
     return _names
 
 
-def check_symbol(symbol: str) -> None:
-    """Raises ValueError for an unknown symbol. Skips the check if the list is
-    unavailable, since the price download will still reject a bad symbol."""
+def unlisted_hint(symbol: str) -> str | None:
+    """Explains why a symbol is not on NSE's current list, or None if it is
+    listed (or the list is unavailable). A delisted, merged or renamed company
+    is missing from the list but may still have old prices, so this is a
+    warning and not an error."""
     names = listed_symbols()
     if names is None or symbol in names:
-        return
+        return None
     close = difflib.get_close_matches(symbol, names, n=3, cutoff=0.7)
     hint = f" Did you mean {', '.join(close)}?" if close else ""
-    raise ValueError(f"{symbol} is not an NSE-listed symbol.{hint}")
+    return f"{symbol} is not on NSE's current list of listed shares.{hint}"

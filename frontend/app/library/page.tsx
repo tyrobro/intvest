@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { del, get, patch, post } from "../api";
 import Compare from "../Compare";
 import ParamEditor from "../ParamEditor";
+import ExportCode from "../components/ExportCode";
 
 export default function Library() {
   const [list, setList] = useState<any[]>([]);
@@ -95,6 +96,7 @@ export default function Library() {
                 <summary>Change numbers</summary>
                 <ParamEditor definition={v.definition} onSave={saveVersion} busy={busy} />
               </details>
+              <ExportCode bare definition={{ ...v.definition, name: open.name }} />
             </section>
           ))}
           <Compare versions={open.versions} />

@@ -7,7 +7,7 @@ export default function Trades({ trades }: { trades: any[] }) {
       <div className="scroll tall">
         <table className="mono">
           <thead>
-            <tr><th>Bought</th><th>Price</th><th>Shares</th><th>Sold</th><th>Price</th><th>Why</th><th>Profit</th><th>%</th></tr>
+            <tr><th>Bought</th><th>Price</th><th>Shares</th><th>Sold</th><th>Price</th><th>Why</th><th>Profit</th><th>%</th><th>Dividends</th></tr>
           </thead>
           <tbody>
             {trades.map((t) => (
@@ -20,6 +20,7 @@ export default function Trades({ trades }: { trades: any[] }) {
                 <td>{t.reason}</td>
                 <td className={tone(t.pnl)}>{inr(t.pnl)}</td>
                 <td className={tone(t.pnl)}>{t.return_pct.toFixed(1)}%</td>
+                <td>{t.dividends ? inr(t.dividends) : "-"}</td>
               </tr>
             ))}
           </tbody>

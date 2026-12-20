@@ -5,7 +5,7 @@ from dataclasses import dataclass
 import pandas as pd
 
 TRADE_COLUMNS = ["entry_date", "entry_price", "shares", "exit_date",
-                 "exit_price", "reason", "pnl", "return_pct"]
+                 "exit_price", "reason", "pnl", "return_pct", "dividends"]
 
 
 @dataclass(frozen=True)
@@ -32,6 +32,7 @@ class Result:
     trades: pd.DataFrame
     charges: float = 0.0    # fees and taxes paid, in rupees
     slippage: float = 0.0   # rupees lost to slippage
+    dividends: float = 0.0  # dividends received, before tax
 
 
 def _record(position, exit_date, exit_price, value, reason):
@@ -41,6 +42,8 @@ def _record(position, exit_date, exit_price, value, reason):
         "shares": position["shares"], "exit_date": exit_date,
         "exit_price": exit_price, "reason": reason, "pnl": pnl,
         "return_pct": 100 * pnl / position["paid"],
+        # Dividends are paid as cash and are not part of the price profit above.
+        "dividends": position["dividends"],
     }
 
 
@@ -53,7 +56,7 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
     position = None
     pending = None  # order decided at yesterday's close
     trades, equity, in_market = [], [], []
-    fees = slipped = 0.0
+    fees = slipped = received = 0.0
 
     def sell(day, price, reason):
         nonlocal cash, position, fees, slipped
@@ -70,7 +73,16 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
     for bar, signal in zip(df.itertuples(), signals.loc[df.index].itertuples()):
         day = bar.Index
 
-        # 1. Orders from yesterday are filled at today's open.
+        # 1. A share held at yesterday's close earns the dividend going ex today,
+        #    even if it is sold at today's open.
+        paid_out = getattr(bar, "dividends", 0.0)
+        if position and paid_out > 0:
+            cash_in = position["shares"] * paid_out
+            cash += cash_in
+            received += cash_in
+            position["dividends"] += cash_in
+
+        # 2. Orders from yesterday are filled at today's open.
         if pending == "sell":
             stop = position["stop"]
             gapped = stop is not None and bar.open <= stop
@@ -86,20 +98,20 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
                 stop = (fill * (1 - stop_loss_pct / 100)
                         if stop_loss_pct else None)
                 position = {"date": day, "price": fill, "shares": shares,
-                            "paid": paid, "stop": stop}
+                            "paid": paid, "stop": stop, "dividends": 0.0}
         held = position is not None
 
-        # 2. Stop-loss during the day. A gap below the stop fills at the open.
+        # 3. Stop-loss during the day. A gap below the stop fills at the open.
         if position and position["stop"] is not None:
             if bar.low <= position["stop"]:
                 sell(day, min(bar.open, position["stop"]), "stop-loss")
 
-        # 3. Value the account at the close.
+        # 4. Value the account at the close.
         holding = position["shares"] * bar.close if position else 0
         equity.append(cash + holding)
         in_market.append(held)
 
-        # 4. Decide tomorrow's order. Exit wins if both signals are true.
+        # 5. Decide tomorrow's order. Exit wins if both signals are true.
         if position:
             pending = "sell" if signal.exit else None
         else:
@@ -116,4 +128,5 @@ def run_backtest(df: pd.DataFrame, signals: pd.DataFrame,
         pd.DataFrame(trades, columns=TRADE_COLUMNS),
         charges=fees,
         slippage=slipped,
+        dividends=received,
     )

@@ -13,6 +13,7 @@ export const DEFAULT_COSTS = {
   ltcg_pct: 12.5,
   ltcg_exemption: 125000,
   cess_pct: 4,
+  dividend_tax_pct: 30,
 };
 export type Costs = typeof DEFAULT_COSTS;
 
@@ -41,6 +42,7 @@ const GROUPS: { title: string; items: Item[] }[] = [
       ["stcg_pct", "Short-term rate (up to 12 months)", 0, 40, 0.5, "%", "Tax on gains from shares sold within a year of buying."],
       ["ltcg_pct", "Long-term rate (over 12 months)", 0, 40, 0.5, "%", "Tax on gains from shares held longer than a year."],
       ["ltcg_exemption", "Long-term gains tax-free each year", 0, 500000, 5000, "₹", "The first part of long-term gains in a financial year that is not taxed."],
+      ["dividend_tax_pct", "Dividend tax (your slab rate)", 0, 40, 0.5, "%", "Dividends are taxed as ordinary income at your income-tax slab rate."],
       ["cess_pct", "Cess on tax", 0, 10, 0.5, "%", "Added on top of the tax."],
     ],
   },

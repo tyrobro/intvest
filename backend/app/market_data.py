@@ -6,18 +6,31 @@ import yfinance as yf
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data_cache"
 PRICES = ["open", "high", "low", "close"]
+COLUMNS = PRICES + ["volume", "dividends", "splits"]
+CACHE_VERSION = "v2"  # v1 files were adjusted for dividends and had no corporate actions
+
+
+def standardise(raw: pd.DataFrame) -> pd.DataFrame:
+    """Prices are adjusted for splits and bonuses only, like the charts most
+    traders use. Dividends come separately, as cash per share on the ex-date."""
+    df = raw.rename(columns=str.lower).rename(columns={"stock splits": "splits"})
+    for column in ("dividends", "splits"):
+        if column not in df:
+            df[column] = 0.0
+    df = df[COLUMNS].copy()
+    df.index = pd.DatetimeIndex(df.index.date, name="date")
+    return df
 
 
 def download(symbol: str, start: str, end: str) -> pd.DataFrame:
-    """Download adjusted daily NSE candles. The end date is excluded."""
-    raw = yf.Ticker(f"{symbol}.NS").history(
-        start=start, end=end, interval="1d", auto_adjust=True
+    """Download daily NSE candles. The end date is excluded."""
+    ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
+    raw = yf.Ticker(ticker).history(
+        start=start, end=end, interval="1d", auto_adjust=False, actions=True
     )
     if raw.empty:
         raise ValueError(f"No data for {symbol}. Check the symbol and dates.")
-    df = raw.rename(columns=str.lower)[PRICES + ["volume"]]
-    df.index = pd.DatetimeIndex(df.index.date, name="date")
-    return df
+    return standardise(raw)
 
 
 def clean(df: pd.DataFrame) -> pd.DataFrame:
@@ -25,23 +38,12 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df[(df[PRICES] > 0).all(axis=1)]
 
 
-def suspicious_rows(df: pd.DataFrame) -> pd.DataFrame:
-    """Rows worth checking by hand. They are reported, not removed."""
-    bad = (
-        (df["high"] < df[PRICES].max(axis=1) * 0.999)
-        | (df["low"] > df[PRICES].min(axis=1) * 1.001)
-        | (df["close"].pct_change().abs() > 0.25)
-        | (df["volume"] == 0)
-    )
-    return df[bad]
-
-
 def load_prices(symbol: str, start: str, end: str | None = None,
                 refresh: bool = False) -> pd.DataFrame:
     symbol = symbol.strip().upper()
     today = date.today().isoformat()
     end = min(end or today, today)  # never include today's unfinished candle
-    path = CACHE_DIR / f"{symbol}_{start}_{end}.csv"
+    path = CACHE_DIR / f"{symbol}_{start}_{end}_{CACHE_VERSION}.csv"
 
     if path.exists() and not refresh:
         return pd.read_csv(path, index_col="date", parse_dates=True)
@@ -49,16 +51,4 @@ def load_prices(symbol: str, start: str, end: str | None = None,
     df = clean(download(symbol, start, end))
     CACHE_DIR.mkdir(exist_ok=True)
     df.to_csv(path)
-    return df
-
-def download(symbol: str, start: str, end: str) -> pd.DataFrame:
-    """Download adjusted daily NSE candles. The end date is excluded."""
-    ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
-    raw = yf.Ticker(ticker).history(
-        start=start, end=end, interval="1d", auto_adjust=True
-    )
-    if raw.empty:
-        raise ValueError(f"No data for {symbol}. Check the symbol and dates.")
-    df = raw.rename(columns=str.lower)[PRICES + ["volume"]]
-    df.index = pd.DatetimeIndex(df.index.date, name="date")
     return df

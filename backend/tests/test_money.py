@@ -50,3 +50,42 @@ def test_engine_reports_charges_and_the_flat_sale_fee():
     result = run_backtest(df, signals, None, settings)
     assert result.charges == pytest.approx(9 + 9 + 5)   # buy, sell, flat fee
     assert result.trades.iloc[0].pnl == pytest.approx(-23)
+    
+def dividend_run(held_from, sold_on=None, ex_day=2, per_share=5.0):
+    """Price is flat at 100. Capital 1000 buys 10 shares. Dividend goes ex on ex_day."""
+    days = pd.date_range("2024-01-01", periods=6)
+    dividends = [per_share if i == ex_day else 0.0 for i in range(6)]
+    df = pd.DataFrame({"open": 100.0, "low": 100.0, "close": 100.0,
+                       "dividends": dividends}, index=days)
+    signals = pd.DataFrame({"entry": [i == held_from for i in range(6)],
+                            "exit": [i == sold_on for i in range(6)]}, index=days)
+    free = Settings(capital=1000, cost_pct=0, slippage_pct=0)
+    return run_backtest(df, signals, None, free)
+
+
+def test_dividend_is_paid_to_shares_held_before_the_ex_date():
+    result = dividend_run(held_from=0)          # bought at day 1's open
+    assert result.dividends == pytest.approx(50)
+    assert result.equity.iloc[-1] == pytest.approx(1050)
+    assert result.trades.iloc[0].dividends == pytest.approx(50)
+
+
+def test_selling_on_the_ex_date_still_earns_the_dividend():
+    result = dividend_run(held_from=0, sold_on=1)   # sold at day 2's open = ex-date
+    assert result.dividends == pytest.approx(50)
+
+
+def test_buying_on_the_ex_date_earns_nothing():
+    result = dividend_run(held_from=1)          # bought at day 2's open = ex-date
+    assert result.dividends == 0
+
+
+def test_dividend_tax_is_separate_from_capital_gains_tax():
+    from app.money import summarise
+    result = dividend_run(held_from=0)
+    money = summarise(result, 1000, 20, 12.5, 125_000, 4, dividend_tax_pct=30)
+    assert money["dividends"] == pytest.approx(50)
+    assert money["dividend_tax"] == pytest.approx(50 * 0.30 * 1.04)
+    assert money["net_profit"] == pytest.approx(50 - money["dividend_tax"])
+    assert money["gross_profit"] - money["charges"] - money["slippage"] \
+        - money["tax"] == pytest.approx(money["net_profit"])

@@ -135,3 +135,12 @@ main label { margin-bottom: 10px; }
 }
 
 button.danger { background: transparent; border: 1px solid var(--red); color: var(--red); }
+pre.code {
+  max-height: 420px; overflow: auto; white-space: pre; font-size: 12px;
+  background: #0b0e14; border: 1px solid var(--line); border-radius: 6px; padding: 10px;
+}
+
+.issue { padding: 6px 0; border-bottom: 1px solid var(--line); }
+.issue b { margin-right: 6px; }
+.issue.warning b { color: var(--amber); }
+.issue.info b { color: var(--muted); }

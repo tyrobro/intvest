@@ -3,10 +3,12 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { post } from "./api";
 import Chat, { Turn } from "./components/Chat";
+import DataQuality from "./components/DataQuality";
 import { CostPanel, Costs, DEFAULT_COSTS, StrategyPanel } from "./components/Controls";
 import Kpis from "./components/Kpis";
 import PriceChart from "./components/PriceChart";
 import Trades from "./components/Trades";
+import ExportCode from "./components/ExportCode";
 
 export default function Home() {
   const [thread, setThread] = useState<Turn[]>([]);
@@ -156,6 +158,7 @@ export default function Home() {
 
           {result && <Kpis result={result} />}
           {result && <PriceChart result={result} />}
+          {result && <DataQuality result={result} />}
 
           {definition && (
             <div className="grid2">
@@ -165,7 +168,8 @@ export default function Home() {
               <CostPanel costs={costs} onChange={setCosts} />
             </div>
           )}
-
+          
+          {definition && <ExportCode definition={definition} />}
           {result && <Trades trades={result.trades} />}
           {result?.warnings.map((w: string) => <p key={w} className="warn">{w}</p>)}
           {report && (

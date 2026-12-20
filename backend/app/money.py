@@ -35,15 +35,23 @@ def tax_estimate(trades: pd.DataFrame, stcg_pct: float, ltcg_pct: float,
 
 
 def summarise(result: Result, capital: float, stcg_pct: float,
-              ltcg_pct: float, exemption: float, cess_pct: float) -> dict:
+              ltcg_pct: float, exemption: float, cess_pct: float,
+              dividend_tax_pct: float = 0.0) -> dict:
+    """Dividends are already in the account's cash. Their tax is separate from
+    capital gains tax: dividends are taxed at your income-tax slab rate."""
     after_charges = float(result.equity.iloc[-1]) - capital
-    tax = tax_estimate(result.trades, stcg_pct, ltcg_pct, exemption, cess_pct)
+    gains_tax = tax_estimate(result.trades, stcg_pct, ltcg_pct, exemption, cess_pct)
+    dividend_tax = result.dividends * dividend_tax_pct / 100 * (1 + cess_pct / 100)
+    tax = gains_tax + dividend_tax
     return {
         "starting": round(capital, 2),
         "gross_profit": round(
             after_charges + result.charges + result.slippage, 2),
         "charges": round(result.charges, 2),
         "slippage": round(result.slippage, 2),
+        "dividends": round(result.dividends, 2),
+        "capital_gains_tax": round(gains_tax, 2),
+        "dividend_tax": round(dividend_tax, 2),
         "tax": round(tax, 2),
         "net_profit": round(after_charges - tax, 2),
         "ending_value": round(capital + after_charges - tax, 2),

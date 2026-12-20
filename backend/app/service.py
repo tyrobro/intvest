@@ -9,10 +9,11 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 from app.compiler import compile_signals
 from app.dsl import Strategy
 from app.engine import Settings, run_backtest
-from app.market_data import load_prices, suspicious_rows
+from app.market_data import load_prices
 from app.metrics import performance, trade_stats
 from app.money import summarise
-from app.symbols import check_symbol
+from app.quality import check_prices, liquidity_issue
+from app.symbols import unlisted_hint
 
 # Strict pattern: symbols end up in cache file names.
 Symbol = Annotated[str, StringConstraints(
@@ -39,6 +40,7 @@ class BacktestSettings(BaseModel):
     ltcg_pct: float = Field(default=12.5, ge=0, le=50)
     ltcg_exemption: float = Field(default=125_000, ge=0, le=10_000_000)
     cess_pct: float = Field(default=4, ge=0, le=10)
+    dividend_tax_pct: float = Field(default=30, ge=0, le=50)  # your income-tax slab
 
 
 class BacktestRequest(BacktestSettings):
@@ -56,8 +58,15 @@ def assumptions(request: BacktestRequest) -> list[str]:
         f"{request.ltcg_pct:g}% long-term above ₹{request.ltcg_exemption:,.0f} "
         f"a year, plus {request.cess_pct:g}% cess. Losses are not carried "
         "forward and open positions are not taxed.",
+        f"Dividends are taxed at {request.dividend_tax_pct:g}% (your slab rate) "
+        f"plus {request.cess_pct:g}% cess.",
         f"{request.fraction:.0%} of cash per trade, whole shares only.",
-        "Benchmarks have no costs. NIFTY 50 excludes dividends.",
+        "Prices are adjusted for splits and bonuses only, like most charts. "
+        "Dividends are paid as cash to shares you hold on the ex-date.",
+        "Buy and hold reinvests dividends and has no costs or tax. "
+        "NIFTY 50 is the price index, without dividends.",
+        "Only shares with price data still available can be tested. Delisted, "
+        "merged or renamed companies are usually missing, which flatters results.",
         "Sharpe and Sortino use a 0% risk-free rate.",
         "Picking stocks listed today can flatter results.",
         "Past performance does not predict the future.",
@@ -71,7 +80,14 @@ def run_symbol(symbol: str, request: BacktestRequest,
     # Extra earlier history lets indicators warm up before the start date.
     warm_up = str((start - pd.DateOffset(years=3)).date())
 
-    data = load_prices(symbol, warm_up)
+    try:
+        data = load_prices(symbol, warm_up)
+    except ValueError as error:
+        hint = unlisted_hint(symbol)
+        raise ValueError(f"{error} {hint}" if hint else str(error)) from None
+    for column in ("dividends", "splits"):  # older or simpler data may lack them
+        if column not in data:
+            data[column] = 0.0
     signals = compile_signals(request.strategy, data)
     window = data.loc[start:end]
     if len(window) < 2:
@@ -85,7 +101,9 @@ def run_symbol(symbol: str, request: BacktestRequest,
                           request.strategy.stop_loss_pct, settings)
 
     capital = request.capital
-    hold = capital * window["close"] / window["close"].iloc[0]
+    # Buy and hold reinvests each dividend, so it is a fair total-return benchmark.
+    reinvested = (1 + window["dividends"] / window["close"].shift()).fillna(1).cumprod()
+    hold = capital * window["close"] / window["close"].iloc[0] * reinvested
     warnings = []
     nifty = None
     try:
@@ -97,9 +115,17 @@ def run_symbol(symbol: str, request: BacktestRequest,
     if (result.trades["reason"] == "open").any():
         warnings.append("One position is still open and is not counted "
                         "in the trade statistics.")
-    odd = len(suspicious_rows(window))
-    if odd:
-        warnings.append(f"{odd} data rows look unusual.")
+
+    quality = check_prices(window, start, end)
+    crowded = liquidity_issue(result.trades, window)
+    if crowded:
+        quality["issues"].append(crowded)
+    hint = unlisted_hint(symbol)
+    if hint:
+        quality["issues"].append({
+            "kind": "not_listed", "severity": "warning", "dates": [],
+            "message": hint + " It may be delisted, merged or renamed, so older "
+                       "history can be incomplete."})
 
     peak = result.equity.cummax().clip(lower=capital)
     fall = result.equity / peak - 1
@@ -122,7 +148,8 @@ def run_symbol(symbol: str, request: BacktestRequest,
         "stats": trade_stats(result.trades),
         "money": summarise(result, capital, request.stcg_pct,
                            request.ltcg_pct, request.ltcg_exemption,
-                           request.cess_pct),
+                           request.cess_pct, request.dividend_tax_pct),
+        "data_quality": quality,
         "time_in_market": float(result.in_market.mean()),
         "equity_curve": curve,
         # to_json turns dates into text and missing values into null
@@ -144,7 +171,6 @@ def run(request: BacktestRequest, with_candles: bool = True) -> dict:
     results, errors = [], []
     for symbol in dict.fromkeys(request.symbols):  # drops duplicates
         try:
-            check_symbol(symbol)
             results.append(run_symbol(symbol, request, with_candles))
         except ValueError as error:
             errors.append({"symbol": symbol, "message": str(error)})

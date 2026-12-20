@@ -81,9 +81,32 @@ def test_higher_charges_reduce_profit():
     dear = post(stt_pct=0.5, dp_charge=100).json()["results"][0]["money"]
     assert dear["net_profit"] < cheap["net_profit"]
     
-def test_unknown_symbol_is_reported_with_a_suggestion(monkeypatch):
+def test_a_typo_with_no_data_gets_a_suggestion(monkeypatch):
     from app import symbols
     monkeypatch.setattr(symbols, "listed_symbols", lambda: {"RELIANCE", "TCS"})
+    real = service.load_prices
+
+    def load(symbol, start):
+        if symbol == "RELAINCE":
+            raise ValueError("No data for RELAINCE.")
+        return real(symbol, start)
+
+    monkeypatch.setattr(service, "load_prices", load)
     body = post(symbols=["RELAINCE", "TCS"]).json()
     assert [r["symbol"] for r in body["results"]] == ["TCS"]
     assert "Did you mean RELIANCE" in body["errors"][0]["message"]
+
+
+def test_an_unlisted_symbol_that_has_data_runs_with_a_warning(monkeypatch):
+    from app import symbols
+    monkeypatch.setattr(symbols, "listed_symbols", lambda: {"TCS"})
+    result = post(symbols=["OLDCO"]).json()["results"][0]
+    kinds = [i["kind"] for i in result["data_quality"]["issues"]]
+    assert "not_listed" in kinds
+
+
+def test_report_includes_a_data_check_and_dividend_figures():
+    result = post().json()["results"][0]
+    assert result["data_quality"]["bars"] > 100
+    money = result["money"]
+    assert {"dividends", "dividend_tax", "capital_gains_tax"} <= set(money)
