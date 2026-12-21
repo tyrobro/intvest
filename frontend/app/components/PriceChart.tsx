@@ -1,12 +1,12 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import { inr, inr2 } from "../format";
+import { compact, inr, inr2 } from "../format";
 
-const UP = "#26a69a";
-const DOWN = "#ef5350";
-const BLUE = "#2f81f7";
+const UP = "#35c48f";
+const DOWN = "#ef6a6a";
+const AMBER = "#e9b350";
+const BLUE = "#6c8cff";
 const GREY = "#7d869c";
-const AMBER = "#f0b429";
 
 type Kind = "candles" | "line";
 
@@ -31,8 +31,7 @@ export default function PriceChart({ result }: { result: any }) {
   const [hover, setHover] = useState<any>(null);
   const [latest, setLatest] = useState<any>(null);
 
-  // Build the chart once. Its three panes share one time axis, so zooming and
-  // the crosshair stay in step.
+  // Built once. The three panels share one time axis, so zoom and crosshair stay in step.
   useEffect(() => {
     let chart: any;
     let dead = false;
@@ -42,39 +41,52 @@ export default function PriceChart({ result }: { result: any }) {
       chart = lw.createChart(box.current, {
         autoSize: true,
         layout: {
-          background: { type: lw.ColorType.Solid, color: "#0b0e14" },
-          textColor: "#8b93a7",
+          background: { type: lw.ColorType.Solid, color: "#11141a" },
+          textColor: "#7d869c",
+          fontSize: 11,
           fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
-          panes: { separatorColor: "#222a38", separatorHoverColor: "#2f81f7", enableResize: true },
+          panes: { separatorColor: "#1f2530", separatorHoverColor: "#6c8cff", enableResize: true },
         },
-        grid: { vertLines: { color: "#141a24" }, horzLines: { color: "#141a24" } },
-        crosshair: { mode: lw.CrosshairMode.Normal },
-        rightPriceScale: { borderColor: "#222a38" },
-        timeScale: { borderColor: "#222a38" },
+        grid: { vertLines: { visible: false }, horzLines: { color: "#171c25" } },
+        crosshair: {
+          mode: lw.CrosshairMode.Normal,
+          vertLine: { color: "#3a4356", labelBackgroundColor: "#2a3142", style: lw.LineStyle.Dashed },
+          horzLine: { color: "#3a4356", labelBackgroundColor: "#2a3142", style: lw.LineStyle.Dashed },
+        },
+        rightPriceScale: { borderVisible: false },
+        timeScale: { borderVisible: false, rightOffset: 4 },
       });
+
       const candle = chart.addSeries(lw.CandlestickSeries, {
         upColor: UP, downColor: DOWN, wickUpColor: UP, wickDownColor: DOWN,
         borderVisible: false, priceLineVisible: false,
       }, 0);
       const line = chart.addSeries(lw.LineSeries, {
-        color: "#e6edf3", lineWidth: 2, visible: false, priceLineVisible: false,
+        color: "#e8eaf0", lineWidth: 2, visible: false, priceLineVisible: false,
       }, 0);
+      const volume = chart.addSeries(lw.HistogramSeries, {
+        priceFormat: { type: "volume" }, priceScaleId: "volume",
+        lastValueVisible: false, priceLineVisible: false,
+      }, 0);
+      chart.priceScale("volume", 0).applyOptions({ scaleMargins: { top: 0.88, bottom: 0 } });
+      candle.priceScale().applyOptions({ scaleMargins: { top: 0.05, bottom: 0.14 } });
+
       const equity = chart.addSeries(lw.LineSeries, {
         color: BLUE, lineWidth: 2, priceLineVisible: false,
-        priceFormat: { type: "price", precision: 0, minMove: 1 },
+        priceFormat: { type: "custom", minMove: 1, formatter: (p: number) => compact(p) },
       }, 1);
       const hold = chart.addSeries(lw.LineSeries, {
         color: GREY, lineWidth: 1, priceLineVisible: false, lastValueVisible: false,
-        priceFormat: { type: "price", precision: 0, minMove: 1 },
+        priceFormat: { type: "custom", minMove: 1, formatter: (p: number) => compact(p) },
       }, 1);
       const dd = chart.addSeries(lw.AreaSeries, {
         lineColor: DOWN, lineWidth: 1, invertFilledArea: true,
-        topColor: "rgba(239,83,80,0.3)", bottomColor: "rgba(239,83,80,0.3)",
-        priceLineVisible: false,
-        priceFormat: { type: "custom", minMove: 0.1, formatter: (p: number) => `${p.toFixed(1)}%` },
+        topColor: "rgba(239,106,106,0.22)", bottomColor: "rgba(239,106,106,0.22)",
+        priceLineVisible: false, lastValueVisible: true,
+        priceFormat: { type: "custom", minMove: 0.1, formatter: (p: number) => `${p.toFixed(0)}%` },
       }, 2);
       const panes = chart.panes();
-      panes[0].setStretchFactor(3);
+      panes[0].setStretchFactor(3.2);
       panes[1].setStretchFactor(1.2);
       panes[2].setStretchFactor(0.8);
 
@@ -82,7 +94,7 @@ export default function PriceChart({ result }: { result: any }) {
         setHover(typeof p.time === "string" ? snapshot(lookup.current, p.time) : null);
       });
       ctx.current = {
-        chart, candle, line, equity, hold, dd,
+        chart, candle, line, volume, equity, hold, dd,
         candleMarks: lw.createSeriesMarkers(candle, []),
         lineMarks: lw.createSeriesMarkers(line, []),
       };
@@ -96,7 +108,7 @@ export default function PriceChart({ result }: { result: any }) {
     };
   }, []);
 
-  // Replace the data whenever a new result arrives. The zoom is kept.
+  // New data replaces the old. The zoom is kept.
   useEffect(() => {
     const c = ctx.current;
     if (!ready || !c) return;
@@ -105,23 +117,28 @@ export default function PriceChart({ result }: { result: any }) {
 
     c.candle.setData(candles);
     c.line.setData(candles.map((k) => ({ time: k.time, value: k.close })));
+    c.volume.setData(candles.map((k) => ({
+      time: k.time, value: k.volume ?? 0,
+      color: k.close >= k.open ? "rgba(53,196,143,0.28)" : "rgba(239,106,106,0.28)",
+    })));
     c.equity.setData(curve.map((p) => ({ time: p.date, value: p.strategy })));
     c.hold.setData(curve.map((p) => ({ time: p.date, value: p.buy_and_hold })));
     c.dd.setData(curve.map((p) => ({ time: p.date, value: p.drawdown * 100 })));
 
+    // Arrows only. Details show in the legend when the cursor is on that day.
     const marks: any[] = [];
     const notes = new Map<string, any[]>();
     const note = (d: string, text: string, color: string) =>
       notes.set(d, [...(notes.get(d) ?? []), { text, color }]);
     for (const t of result.trades) {
       const bought = t.entry_date.slice(0, 10);
-      marks.push({ time: bought, position: "belowBar", color: UP, shape: "arrowUp", text: "BUY" });
-      note(bought, `BUY ${t.shares} @ ${inr2(t.entry_price)}`, UP);
+      marks.push({ time: bought, position: "belowBar", color: UP, shape: "arrowUp", size: 1 });
+      note(bought, `Bought ${t.shares} at ${inr2(t.entry_price)}`, UP);
       if (t.exit_date) {
         const sold = t.exit_date.slice(0, 10);
         const stop = t.reason === "stop-loss";
-        marks.push({ time: sold, position: "aboveBar", color: stop ? AMBER : DOWN, shape: "arrowDown", text: stop ? "STOP" : "SELL" });
-        note(sold, `${stop ? "STOP-LOSS" : "SELL"} ${t.shares} @ ${inr2(t.exit_price)}  profit ${inr(t.pnl)}`, stop ? AMBER : DOWN);
+        marks.push({ time: sold, position: "aboveBar", color: stop ? AMBER : DOWN, shape: "arrowDown", size: 1 });
+        note(sold, `${stop ? "Stopped out" : "Sold"} ${t.shares} at ${inr2(t.exit_price)}, profit ${inr(t.pnl)}`, stop ? AMBER : DOWN);
       }
     }
     marks.sort((a, b) => (a.time < b.time ? -1 : a.time > b.time ? 1 : 0));
@@ -171,24 +188,28 @@ export default function PriceChart({ result }: { result: any }) {
   const up = s?.c && s.c.close >= s.c.open;
 
   return (
-    <div className="panel chartpanel">
-      <div className="toolbar">
+    <div className="card chartcard">
+      <div className="chart-head">
         <div className="seg">
           <button className={kind === "candles" ? "on" : ""} onClick={() => setKind("candles")}>Candles</button>
           <button className={kind === "line" ? "on" : ""} onClick={() => setKind("line")}>Line</button>
         </div>
+        <span className="muted small">
+          <span className="key"><i style={{ background: UP }} /> buy</span>{" "}
+          <span className="key"><i style={{ background: DOWN }} /> sell</span>{" "}
+          <span className="key"><i style={{ background: AMBER }} /> stop-loss</span>
+          <span className="faint"> · scroll to zoom, drag to pan</span>
+        </span>
         <div className="seg">
           {([["1M", 1], ["6M", 6], ["1Y", 12], ["3Y", 36]] as [string, number][]).map(([l, m]) => (
             <button key={l} onClick={() => zoom(m)}>{l}</button>
           ))}
           <button onClick={() => zoom(null)}>All</button>
         </div>
-        <small className="muted">Scroll to zoom, drag to pan. Drag the lines between panels to resize.</small>
       </div>
-      <div className="chartbox">
-        <div ref={box} className="chart" />
+      <div className="legend mono">
         {s && (
-          <div className="legend mono">
+          <>
             <b>{s.t}</b>
             {s.c && kind === "candles" && (
               <span className={up ? "up" : "down"}>
@@ -202,9 +223,12 @@ export default function PriceChart({ result }: { result: any }) {
             {s.notes.map((n: any, i: number) => (
               <span key={i} style={{ color: n.color }}>{n.text}</span>
             ))}
-          </div>
+          </>
         )}
-        {!ready && <div className="chartwait muted">Loading chart…</div>}
+      </div>
+      <div className="chartbox">
+        <div ref={box} className="chart" />
+        {!ready && <div className="chartwait">Loading chart…</div>}
       </div>
     </div>
   );

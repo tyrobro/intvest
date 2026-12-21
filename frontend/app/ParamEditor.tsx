@@ -1,6 +1,7 @@
 "use client";
+import { Save } from "lucide-react";
 import { useState } from "react";
-import { collect, describe, Field, Path, setPath } from "./params";
+import ParamSliders from "./components/ParamSliders";
 
 export default function ParamEditor({ definition, onSave, busy }: {
   definition: any;
@@ -8,23 +9,12 @@ export default function ParamEditor({ definition, onSave, busy }: {
   busy: boolean;
 }) {
   const [draft, setDraft] = useState<any>(() => structuredClone(definition));
-  const fields: Field[] = [];
-  collect(draft, [], fields);
   const changed = JSON.stringify(draft) !== JSON.stringify(definition);
-
-  const set = (path: Path, value: number) => setDraft(setPath(draft, path, value));
-
   return (
     <div>
-      {fields.map((f) => (
-        <label key={f.path.join(".")}>
-          {describe(f.path, f.label)}
-          <input type="number" step="any" defaultValue={f.value}
-            onChange={(e) => e.target.value !== "" && set(f.path, Number(e.target.value))} />
-        </label>
-      ))}
-      <button disabled={!changed || busy} onClick={() => onSave(draft)}>
-        Save as new version
+      <ParamSliders definition={draft} onChange={setDraft} />
+      <button className="btn small" disabled={!changed || busy} onClick={() => onSave(draft)}>
+        <Save size={13} /> Save as new version
       </button>
     </div>
   );

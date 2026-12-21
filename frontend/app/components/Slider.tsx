@@ -24,16 +24,19 @@ export default function Slider({ label, value, min, max, step, unit = "", hint, 
   label: string; value: number; min: number; max: number; step: number;
   unit?: string; hint?: string; onChange: (v: number) => void;
 }) {
+  const span = max - min || 1;
+  const progress = Math.min(100, Math.max(0, ((value - min) / span) * 100));
   return (
     <div className="slider">
       <div className="slider-top">
         <span title={hint}>{label}</span>
-        <span className="slider-value mono">
+        <span className="slider-value">
           <NumberBox value={value} min={min} max={max} step={step} onChange={onChange} />
           <i>{unit}</i>
         </span>
       </div>
-      <input type="range" min={min} max={max} step={step} value={value}
+      <input type="range" min={min} max={max} step={step} value={value} aria-label={label}
+        style={{ "--p": `${progress}%` } as React.CSSProperties}
         onChange={(e) => onChange(Number(e.target.value))} />
     </div>
   );

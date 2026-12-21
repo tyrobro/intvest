@@ -1,5 +1,7 @@
 "use client";
-import { collect, describe, Field, setPath } from "../params";
+import { ChevronDown, RotateCcw, Save } from "lucide-react";
+import { useState } from "react";
+import ParamSliders from "./ParamSliders";
 import Slider from "./Slider";
 
 export const DEFAULT_COSTS = {
@@ -52,27 +54,38 @@ export function CostPanel({ costs, onChange }: {
   costs: Costs;
   onChange: (costs: Costs) => void;
 }) {
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   return (
-    <div className="panel">
-      <div className="panel-title">
-        <span>Charges &amp; taxes</span>
-        <button className="ghost" onClick={() => onChange(DEFAULT_COSTS)}>Reset</button>
+    <>
+      <div className="panel-head">
+        <h3>Charges &amp; taxes</h3>
+        <button className="btn ghost small" onClick={() => onChange(DEFAULT_COSTS)}>
+          <RotateCcw size={13} /> Reset
+        </button>
       </div>
-      {GROUPS.map((g) => (
-        <div key={g.title}>
-          <div className="group">{g.title}</div>
-          {g.items.map(([key, label, min, max, step, unit, hint]) => (
-            <Slider key={key} label={label} hint={hint} unit={unit}
-              min={min} max={Math.max(max, costs[key])} step={step} value={costs[key]}
-              onChange={(v) => onChange({ ...costs, [key]: v })} />
-          ))}
-        </div>
-      ))}
-      <p className="note">
-        Tax is an estimate for listed equity in FY 2026-27. It ignores surcharge and
-        loss carry-forward. Check with a tax professional.
-      </p>
-    </div>
+      <div className="scroll-y">
+        {GROUPS.map((g) => (
+          <div key={g.title} className={`accordion ${closed[g.title] ? "closed" : ""}`}>
+            <button onClick={() => setClosed({ ...closed, [g.title]: !closed[g.title] })}>
+              {g.title} <ChevronDown size={16} />
+            </button>
+            {!closed[g.title] && (
+              <div className="inner">
+                {g.items.map(([key, label, min, max, step, unit, hint]) => (
+                  <Slider key={key} label={label} hint={hint} unit={unit}
+                    min={min} max={Math.max(max, costs[key])} step={step} value={costs[key]}
+                    onChange={(v) => onChange({ ...costs, [key]: v })} />
+                ))}
+              </div>
+            )}
+          </div>
+        ))}
+        <p className="fine">
+          Tax is an estimate for listed equity in FY 2026-27. It ignores surcharge and loss
+          carry-forward. Check with a tax professional.
+        </p>
+      </div>
+    </>
   );
 }
 
@@ -83,26 +96,26 @@ export function StrategyPanel({ definition, onChange, dirty, onSave, saving }: {
   onSave: () => void;
   saving: boolean;
 }) {
-  const fields: Field[] = [];
-  if (definition) collect(definition, [], fields);
-
+  if (!definition) {
+    return <div className="hint-box">Approve the rules in the chat, then tune their numbers here.</div>;
+  }
   return (
-    <div className="panel">
-      <div className="panel-title">
-        <span>Strategy numbers</span>
-        <button disabled={!dirty || saving} onClick={onSave}>
-          {saving ? "Saving…" : dirty ? "Save as new version" : "Saved"}
+    <>
+      <div className="panel-head">
+        <div>
+          <h3>{definition.name}</h3>
+          <small className="muted">
+            <span className={`dot ${dirty ? "amber" : ""}`} /> {dirty ? "Unsaved changes" : "Saved to your library"}
+          </small>
+        </div>
+        <button className="btn small" disabled={!dirty || saving} onClick={onSave}>
+          <Save size={13} /> {saving ? "Saving…" : "Save version"}
         </button>
       </div>
-      {!definition && <p className="note">Approve rules in the chat to tune their numbers here.</p>}
-      {definition && <pre className="rules">{definition.name}</pre>}
-      {fields.map((f) => (
-        <Slider key={f.path.join(".")} label={describe(f.path, f.label)}
-          min={f.min} max={f.max} step={f.step} value={f.value}
-          unit={f.label.includes("(%)") ? "%" : ""}
-          onChange={(v) => onChange(setPath(definition, f.path,
-            Number.isInteger(f.step) ? Math.round(v) : v))} />
-      ))}
-    </div>
+      <div className="scroll-y">
+        <ParamSliders definition={definition} onChange={onChange} />
+        <p className="fine">Moving a slider re-runs the backtest, so you can watch the result change.</p>
+      </div>
+    </>
   );
 }

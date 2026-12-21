@@ -1,14 +1,14 @@
 "use client";
+import { Play } from "lucide-react";
 import { FormEvent, useState } from "react";
 import { post } from "./api";
 
 const pct = (x: number | null | undefined) =>
   x == null ? "n/a" : `${(x * 100).toFixed(1)}%`;
+const tone = (x: number | null | undefined) => (x == null || x === 0 ? "" : x > 0 ? "up" : "down");
 
-const returnOf = (r: any, who = "strategy") =>
-  pct(r?.performance[who]?.total_return);
-const fallOf = (r: any, who = "strategy") =>
-  pct(r?.performance[who]?.max_drawdown);
+const returnOf = (r: any, who = "strategy") => r?.performance[who]?.total_return;
+const fallOf = (r: any, who = "strategy") => r?.performance[who]?.max_drawdown;
 
 export default function Compare({ versions }: { versions: any[] }) {
   const [rows, setRows] = useState<any[]>([]);
@@ -51,34 +51,37 @@ export default function Compare({ versions }: { versions: any[] }) {
   }
 
   const symbols = [...new Set(rows.map((r) => r.symbol))];
+  const cell = (value: number | null | undefined) => (
+    <td className={tone(value)}>{pct(value)}</td>
+  );
 
   return (
-    <section>
-      <h2>Compare versions on unseen data</h2>
-      <p>
-        <small>
-          Judge versions by the <b>test period</b>, which was not used to choose
-          the numbers. The more versions you try on the same history, the more
-          likely the best one is luck. A big gap between tuning and test is a warning.
-        </small>
+    <div className="card pad">
+      <h3>Compare versions on unseen data</h3>
+      <p className="muted" style={{ margin: "4px 0 14px" }}>
+        Judge versions by the <b>test period</b>, which was not used to choose the numbers.
+        The more versions you try on the same history, the more likely the best one is luck.
+        A big gap between tuning and test is a warning.
       </p>
-      <form onSubmit={run}>
-        <label>NSE symbols, separated by commas
-          <input name="symbols" required />
-        </label>
-        <label>Tuning period from <input name="t1" type="date" defaultValue="2019-01-01" required /></label>
-        <label>Tuning period to <input name="t2" type="date" defaultValue="2022-12-31" required /></label>
-        <label>Test period from <input name="u1" type="date" defaultValue="2023-01-01" required /></label>
-        <label>Test period to (optional) <input name="u2" type="date" /></label>
-        <button disabled={!!status}>Run all {versions.length} versions</button>
+      <form onSubmit={run} className="cmp-grid">
+        <label className="field"><span>NSE symbols</span><input name="symbols" placeholder="RELIANCE, TCS" required /></label>
+        <label className="field"><span>Tuning from</span><input name="t1" type="date" defaultValue="2019-01-01" required /></label>
+        <label className="field"><span>Tuning to</span><input name="t2" type="date" defaultValue="2022-12-31" required /></label>
+        <label className="field"><span>Test from</span><input name="u1" type="date" defaultValue="2023-01-01" required /></label>
+        <label className="field"><span>Test to (optional)</span><input name="u2" type="date" /></label>
+        <div style={{ alignSelf: "end" }}>
+          <button className="btn" disabled={!!status}>
+            <Play size={14} fill="currentColor" /> Run all {versions.length} versions
+          </button>
+        </div>
       </form>
-      {status && <p>{status}</p>}
+      {status && <p className="muted">{status}</p>}
       {error && <p className="warn">{error}</p>}
       {symbols.map((s) => {
         const mine = rows.filter((r) => r.symbol === s).sort((a, b) => a.version - b.version);
         return (
-          <div className="scroll" key={s}>
-            <table>
+          <div className="scroll" style={{ overflowX: "auto", marginTop: 10 }} key={s}>
+            <table className="cmp-table">
               <thead>
                 <tr><th>{s}</th><th>Tuning return</th><th>Tuning worst fall</th>
                   <th>Test return</th><th>Test worst fall</th><th>Test trades</th></tr>
@@ -87,17 +90,15 @@ export default function Compare({ versions }: { versions: any[] }) {
                 {mine.map((r) => (
                   <tr key={r.version}>
                     <td>Version {r.version}</td>
-                    <td>{returnOf(r.tuning)}</td><td>{fallOf(r.tuning)}</td>
-                    <td>{returnOf(r.test)}</td><td>{fallOf(r.test)}</td>
+                    {cell(returnOf(r.tuning))}{cell(fallOf(r.tuning))}
+                    {cell(returnOf(r.test))}{cell(fallOf(r.test))}
                     <td>{r.test?.stats.trades ?? "n/a"}</td>
                   </tr>
                 ))}
                 <tr>
-                  <td>Buy &amp; hold</td>
-                  <td>{returnOf(mine[0].tuning, "buy_and_hold")}</td>
-                  <td>{fallOf(mine[0].tuning, "buy_and_hold")}</td>
-                  <td>{returnOf(mine[0].test, "buy_and_hold")}</td>
-                  <td>{fallOf(mine[0].test, "buy_and_hold")}</td>
+                  <td className="muted">Buy &amp; hold</td>
+                  {cell(returnOf(mine[0].tuning, "buy_and_hold"))}{cell(fallOf(mine[0].tuning, "buy_and_hold"))}
+                  {cell(returnOf(mine[0].test, "buy_and_hold"))}{cell(fallOf(mine[0].test, "buy_and_hold"))}
                   <td></td>
                 </tr>
               </tbody>
@@ -105,6 +106,6 @@ export default function Compare({ versions }: { versions: any[] }) {
           </div>
         );
       })}
-    </section>
+    </div>
   );
 }

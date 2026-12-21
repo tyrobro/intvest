@@ -1,10 +1,12 @@
 "use client";
-import Link from "next/link";
+import { BookOpen, Pencil, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { del, get, patch, post } from "../api";
 import Compare from "../Compare";
-import ParamEditor from "../ParamEditor";
+import Disclosure from "../components/Disclosure";
 import ExportCode from "../components/ExportCode";
+import TopBar from "../components/TopBar";
+import ParamEditor from "../ParamEditor";
 
 export default function Library() {
   const [list, setList] = useState<any[]>([]);
@@ -61,47 +63,70 @@ export default function Library() {
   };
 
   return (
-    <main>
-      <h1>Saved strategies</h1>
-      <p><Link href="/">← New strategy</Link></p>
-      {error && <p className="warn">{error}</p>}
-      {!list.length && !error && <p>Nothing saved yet. Approve a strategy on the first page.</p>}
+    <div className="shell">
+      <TopBar busy={busy} />
+      <div className="page">
+        <div className="library">
+          <div>
+            <h1>Saved strategies</h1>
+            {!list.length && !error && (
+              <p className="muted">Nothing saved yet. Approve a strategy in the workbench.</p>
+            )}
+            <div className="list">
+              {list.map((s) => (
+                <button key={s.id} className={open?.id === s.id ? "on" : ""} onClick={() => show(s.id)}>
+                  <b>{s.name}</b>
+                  <small className="muted">{s.versions} version{s.versions > 1 ? "s" : ""}</small>
+                </button>
+              ))}
+            </div>
+          </div>
 
-      <section>
-        {list.map((s) => (
-          <p key={s.id}>
-            <button onClick={() => show(s.id)}>{s.name}</button>{" "}
-            <small>{s.versions} version{s.versions > 1 ? "s" : ""}</small>
-          </p>
-        ))}
-      </section>
+          <div className="stack">
+            {error && <p className="warn">{error}</p>}
+            {!open && (
+              <div className="card empty">
+                <BookOpen size={32} color="#6c8cff" style={{ margin: "0 auto" }} />
+                <h2>Pick a strategy</h2>
+                <p>Open one to see its versions, tune the numbers, compare versions on unseen data, or export code.</p>
+              </div>
+            )}
+            {open && (
+              <>
+                <div className="card pad">
+                  <div className="titlebar">
+                    <input value={name} maxLength={100} aria-label="Strategy name"
+                      onChange={(e) => setName(e.target.value)} />
+                    <button className="btn secondary" disabled={busy || !name.trim() || name.trim() === open.name}
+                      onClick={rename}><Pencil size={14} /> Rename</button>
+                    <button className="btn danger" disabled={busy} onClick={remove}>
+                      <Trash2 size={14} /> Delete
+                    </button>
+                  </div>
+                  {open.description && <p className="muted" style={{ marginTop: 10 }}><i>“{open.description}”</i></p>}
+                </div>
 
-      {open && (
-        <>
-          <section>
-            <label>Name
-              <input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} />
-            </label>
-            <button disabled={busy || !name.trim() || name.trim() === open.name} onClick={rename}>
-              Rename
-            </button>{" "}
-            <button className="danger" disabled={busy} onClick={remove}>Delete strategy</button>
-            {open.description && <p><i>“{open.description}”</i></p>}
-          </section>
-          {[...open.versions].reverse().map((v: any) => (
-            <section key={`${v.id}-${saves}`}>
-              <b>Version {v.number}</b> <small>{v.created_at.slice(0, 10)}</small>
-              <pre>{v.rules}</pre>
-              <details>
-                <summary>Change numbers</summary>
-                <ParamEditor definition={v.definition} onSave={saveVersion} busy={busy} />
-              </details>
-              <ExportCode bare definition={{ ...v.definition, name: open.name }} />
-            </section>
-          ))}
-          <Compare versions={open.versions} />
-        </>
-      )}
-    </main>
+                {[...open.versions].reverse().map((v: any) => (
+                  <div className="card pad" key={`${v.id}-${saves}`}>
+                    <div className="version-head">
+                      <b>Version {v.number}</b>
+                      <small className="muted">{v.created_at.slice(0, 10)}</small>
+                    </div>
+                    <pre className="rules">{v.rules}</pre>
+                    <Disclosure title="Tune the numbers">
+                      <ParamEditor definition={v.definition} onSave={saveVersion} busy={busy} />
+                    </Disclosure>
+                    <Disclosure title="Export code">
+                      <ExportCode definition={{ ...v.definition, name: open.name }} />
+                    </Disclosure>
+                  </div>
+                ))}
+                <Compare versions={open.versions} />
+              </>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
   );
 }

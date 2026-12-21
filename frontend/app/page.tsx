@@ -1,16 +1,18 @@
 "use client";
-import Link from "next/link";
+import { MessageSquare, Play, Receipt, SlidersHorizontal, LineChart } from "lucide-react";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { post } from "./api";
 import Chat, { Turn } from "./components/Chat";
-import DataQuality from "./components/DataQuality";
 import { CostPanel, Costs, DEFAULT_COSTS, StrategyPanel } from "./components/Controls";
 import Kpis from "./components/Kpis";
 import PriceChart from "./components/PriceChart";
-import Trades from "./components/Trades";
-import ExportCode from "./components/ExportCode";
+import TopBar from "./components/TopBar";
+import Tray from "./components/Tray";
+
+type Side = "chat" | "strategy" | "costs";
 
 export default function Home() {
+  const [side, setSide] = useState<Side>("chat");
   const [thread, setThread] = useState<Turn[]>([]);
   const [chatBusy, setChatBusy] = useState(false);
   const [chatError, setChatError] = useState("");
@@ -112,71 +114,80 @@ export default function Home() {
   }, [definition, costs, committed]);
 
   const result = report?.results.find((r: any) => r.symbol === active) ?? report?.results[0];
+  const dirty = !!definition && JSON.stringify(definition) !== savedKey;
 
   return (
-    <div className="app">
-      <header className="bar">
-        <b>intvest</b>
-        <span className="muted">From trading ideas to quantitative evidence</span>
-        <Link href="/library">Saved strategies</Link>
-      </header>
+    <div className="shell">
+      <TopBar busy={running || chatBusy} />
       <div className="workspace">
-        <aside className="left">
-          <Chat thread={thread} busy={chatBusy} error={chatError}
-            approvedIndex={approvedIndex} saving={saving}
-            onSend={send} onApprove={approve} />
+        <aside className="sidebar">
+          <div className="sidebar-tabs">
+            <div className="seg full">
+              <button className={side === "chat" ? "on" : ""} onClick={() => setSide("chat")}>
+                <MessageSquare size={14} /> Chat
+              </button>
+              <button className={side === "strategy" ? "on" : ""} onClick={() => setSide("strategy")}>
+                <SlidersHorizontal size={14} /> Strategy {dirty && <span className="dot amber" />}
+              </button>
+              <button className={side === "costs" ? "on" : ""} onClick={() => setSide("costs")}>
+                <Receipt size={14} /> Costs &amp; tax
+              </button>
+            </div>
+          </div>
+          <div className="sidebar-body">
+            {side === "chat" && (
+              <Chat thread={thread} busy={chatBusy} error={chatError}
+                approvedIndex={approvedIndex} saving={saving}
+                onSend={send} onApprove={approve} onTune={() => setSide("strategy")} />
+            )}
+            {side === "strategy" && (
+              <StrategyPanel definition={definition} onChange={setDefinition}
+                dirty={dirty} onSave={saveVersion} saving={saving} />
+            )}
+            {side === "costs" && <CostPanel costs={costs} onChange={setCosts} />}
+          </div>
         </aside>
 
-        <section className="right">
+        <section className="main">
           <form className="runbar" onSubmit={run}>
-            <label>NSE symbols<input name="symbols" placeholder="RELIANCE, TCS" required /></label>
-            <label>From<input name="start" type="date" defaultValue="2019-01-01" required /></label>
-            <label>To<input name="end" type="date" /></label>
-            <label>Capital (₹)<input name="capital" type="number" defaultValue={100000} min={1000} required /></label>
-            <button disabled={!definition}>{committed ? "Run again" : "Run backtest"}</button>
+            <label className="field"><span>NSE symbols</span>
+              <input name="symbols" placeholder="RELIANCE, TCS" required /></label>
+            <label className="field"><span>From</span>
+              <input name="start" type="date" defaultValue="2019-01-01" required /></label>
+            <label className="field"><span>To</span>
+              <input name="end" type="date" /></label>
+            <label className="field"><span>Capital (₹)</span>
+              <input name="capital" type="number" defaultValue={100000} min={1000} required /></label>
+            <button className="btn" disabled={!definition}>
+              <Play size={14} fill="currentColor" /> {committed ? "Run again" : "Run backtest"}
+            </button>
           </form>
 
-          {!definition && (
-            <div className="empty">
-              <h2>Describe an idea, approve the rules, then test it.</h2>
-              <p>Results appear here, with a chart you can zoom, buy and sell markers,
-                and sliders for every number in your strategy and every charge and tax.</p>
-            </div>
-          )}
-          {running && <div className="running">Running…</div>}
           {runError && <p className="warn">{runError}</p>}
           {report?.errors.map((e: any) => <p key={e.symbol} className="warn">{e.message}</p>)}
 
-          {report && report.results.length > 1 && (
-            <div className="seg tabs">
-              {report.results.map((r: any) => (
-                <button key={r.symbol} className={r.symbol === result?.symbol ? "on" : ""}
-                  onClick={() => setActive(r.symbol)}>{r.symbol}</button>
-              ))}
+          {!result && (
+            <div className="card empty">
+              <LineChart size={34} color="#6c8cff" style={{ margin: "0 auto" }} />
+              <h2>{definition ? "Ready when you are" : "Test an idea against real history"}</h2>
+              <p>
+                {definition
+                  ? "Enter one or more NSE symbols above and press Run backtest."
+                  : "Results appear here, with a chart you can zoom, buy and sell markers, and sliders for every number in your strategy and every charge and tax."}
+              </p>
+              <div className="steps">
+                <span className="step"><b>1</b> Describe your idea</span>
+                <span className="step"><b>2</b> Approve the rules</span>
+                <span className="step"><b>3</b> Run and tune</span>
+              </div>
             </div>
           )}
 
-          {result && <Kpis result={result} />}
+          {result && (
+            <Kpis result={result} symbols={report.results.map((r: any) => r.symbol)} onSelect={setActive} />
+          )}
           {result && <PriceChart result={result} />}
-          {result && <DataQuality result={result} />}
-
-          {definition && (
-            <div className="grid2">
-              <StrategyPanel definition={definition} onChange={setDefinition}
-                dirty={JSON.stringify(definition) !== savedKey}
-                onSave={saveVersion} saving={saving} />
-              <CostPanel costs={costs} onChange={setCosts} />
-            </div>
-          )}
-          
-          {definition && <ExportCode definition={definition} />}
-          {result && <Trades trades={result.trades} />}
-          {result?.warnings.map((w: string) => <p key={w} className="warn">{w}</p>)}
-          {report && (
-            <ul className="assume">
-              {report.assumptions.map((a: string) => <li key={a}>{a}</li>)}
-            </ul>
-          )}
+          {result && <Tray result={result} definition={definition} assumptions={report.assumptions} />}
         </section>
       </div>
     </div>

@@ -161,7 +161,7 @@ def run_symbol(symbol: str, request: BacktestRequest,
         report["candles"] = [
             {"time": str(day.date()), "open": round(float(b.open), 2),
              "high": round(float(b.high), 2), "low": round(float(b.low), 2),
-             "close": round(float(b.close), 2)}
+             "close": round(float(b.close), 2), "volume": int(b.volume)}
             for day, b in zip(window.index, window.itertuples())
         ]
     return report

@@ -1,25 +1,35 @@
-export default function DataQuality({ result }: { result: any }) {
-  const q = result.data_quality;
-  const warnings = q.issues.filter((i: any) => i.severity === "warning").length;
+import { AlertTriangle, Info } from "lucide-react";
 
+export default function DataQuality({ result }: { result: any }) {
+  const notes: string[] = result.warnings ?? [];
+  const q = result.data_quality;
   return (
-    <details className="panel" open={warnings > 0}>
-      <summary>
-        Data check: {warnings ? `${warnings} warning${warnings > 1 ? "s" : ""}` : "no problems found"}
-        {" "}· {q.bars} days · {q.first_date} to {q.last_date}
-      </summary>
+    <div>
+      <p className="muted">
+        {q.bars} days of prices, {q.first_date} to {q.last_date}.
+      </p>
+      {notes.map((w) => (
+        <div key={w} className="issue warning"><AlertTriangle size={16} /><div>{w}</div></div>
+      ))}
       {q.issues.map((i: any) => (
         <div key={i.kind} className={`issue ${i.severity}`}>
-          <b>{i.severity === "warning" ? "Check" : "Note"}</b> {i.message}
-          {i.dates.length > 0 && <small className="mono"> {i.dates.join(", ")}</small>}
+          {i.severity === "warning" ? <AlertTriangle size={16} /> : <Info size={16} />}
+          <div>
+            <div>{i.message}</div>
+            {i.dates.length > 0 && (
+              <div className="dates">
+                {i.dates.map((d: string) => <span key={d} className="chip mono">{d}</span>)}
+              </div>
+            )}
+          </div>
         </div>
       ))}
-      <p className="note">
+      <p className="fine">
         Prices come from a free source (Yahoo Finance) that can have gaps and errors. Only
         shares whose prices are still available can be tested. Companies that were delisted,
         merged or renamed are usually missing, and that makes past results look better than
         they were. Treat these results as research, not proof.
       </p>
-    </details>
+    </div>
   );
 }

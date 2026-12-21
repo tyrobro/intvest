@@ -6,16 +6,41 @@ export type Field = {
   min: number;
   max: number;
   step: number;
+  unit: string;
+  group: "Buy" | "Sell" | "Stop-loss";
+  ruleKey: string;
+  rule: string;
 };
 
 const LABELS: Record<string, string> = {
-  period: "period",
-  fast: "MACD fast",
-  slow: "MACD slow",
-  signal: "MACD signal",
+  period: "length",
+  fast: "MACD fast length",
+  slow: "MACD slow length",
+  signal: "MACD signal length",
   value: "Level",
-  stop_loss_pct: "Stop-loss (%)",
+  stop_loss_pct: "Stop-loss",
 };
+
+const num = (x: number) => String(Number(x.toFixed(4)));
+
+function operandText(o: any): string {
+  if (!o) return "?";
+  if (o.type === "price") return o.field[0].toUpperCase() + o.field.slice(1);
+  if (o.type === "value") return num(o.value);
+  if (o.type === "macd") return `MACD(${o.fast},${o.slow},${o.signal}) ${o.output}`;
+  return `${String(o.type).toUpperCase()}(${o.period})`;
+}
+
+/** Plain-English text for one rule, such as "SMA(20) crosses above SMA(50)". */
+export function conditionText(c: any): string {
+  if (c.type === "group") {
+    return "(" + c.conditions.map(conditionText).join(` ${c.operator} `) + ")";
+  }
+  if (c.type === "crossover") {
+    return `${operandText(c.left)} crosses ${c.direction} ${operandText(c.right)}`;
+  }
+  return `${operandText(c.left)} ${c.operator} ${operandText(c.right)}`;
+}
 
 function rangeFor(key: string, value: number, hint: string) {
   if (key === "period") return { min: 2, max: 200, step: 1 };
@@ -27,45 +52,60 @@ function rangeFor(key: string, value: number, hint: string) {
   return { min: hint === "price" ? 0 : -big, max: big, step: big > 200 ? 1 : 0.1 };
 }
 
-/** Finds every number in a strategy that a person might want to change. */
-export function collect(node: any, path: Path, out: Field[], hint = "price") {
-  if (Array.isArray(node)) {
-    node.forEach((item, i) => collect(item, [...path, i], out, hint));
-    return;
-  }
-  if (!node || typeof node !== "object") return;
+/** Every number in a strategy that a person might want to change. */
+export function fieldsOf(definition: any): Field[] {
+  const out: Field[] = [];
 
-  let here = hint;
-  if (node.type === "comparison" || node.type === "crossover") {
-    const kinds = [node.left?.type, node.right?.type];
-    here = kinds.includes("rsi") ? "rsi" : kinds.includes("macd") ? "macd" : "price";
-  }
-  for (const [key, value] of Object.entries(node)) {
-    if (typeof value === "number" && key in LABELS) {
-      const label = key === "period"
-        ? `${String(node.type).toUpperCase()} period`
-        : LABELS[key];
-      const r = rangeFor(key, value, here);
-      out.push({
-        path: [...path, key], label, value,
-        min: Math.min(r.min, value), max: Math.max(r.max, value), step: r.step,
-      });
-    } else {
-      collect(value, [...path, key], out, here);
+  const walk = (node: any, path: Path, rule: any, hint: string) => {
+    if (Array.isArray(node)) {
+      node.forEach((item, i) => walk(item, [...path, i], rule, hint));
+      return;
     }
-  }
-}
+    if (!node || typeof node !== "object") return;
 
-export function describe(path: Path, label: string) {
-  const parts: string[] = [];
-  if (path[0] === "entry") parts.push("Buy");
-  else if (path[0] === "exit") parts.push("Sell");
-  path.forEach((p, i) => {
-    if (path[i - 1] === "conditions") parts.push(`rule ${Number(p) + 1}`);
-    else if (p === "left" || p === "right") parts.push(p);
-  });
-  parts.push(label);
-  return parts.join(" › ");
+    let here = hint;
+    let current = rule;
+    if (node.type === "comparison" || node.type === "crossover") {
+      const kinds = [node.left?.type, node.right?.type];
+      here = kinds.includes("rsi") ? "rsi" : kinds.includes("macd") ? "macd" : "price";
+      current = {
+        key: path.join("."),
+        text: conditionText(node),
+        twins: node.left?.type === node.right?.type,
+      };
+    }
+    for (const [key, value] of Object.entries(node)) {
+      if (typeof value === "number" && key in LABELS && current) {
+        const side = path[path.length - 1];
+        const which = current.twins ? (side === "left" ? " (first)" : " (second)") : "";
+        const label = key === "period"
+          ? `${String(node.type).toUpperCase()} length${which}`
+          : LABELS[key];
+        const r = rangeFor(key, value, here);
+        out.push({
+          path: [...path, key], label, value, unit: "",
+          min: Math.min(r.min, value), max: Math.max(r.max, value), step: r.step,
+          group: path[0] === "entry" ? "Buy" : "Sell",
+          ruleKey: current.key, rule: current.text,
+        });
+      } else {
+        walk(value, [...path, key], current, here);
+      }
+    }
+  };
+
+  if (definition?.entry) walk(definition.entry, ["entry"], null, "price");
+  if (definition?.exit) walk(definition.exit, ["exit"], null, "price");
+  if (typeof definition?.stop_loss_pct === "number") {
+    const r = rangeFor("stop_loss_pct", definition.stop_loss_pct, "price");
+    out.push({
+      path: ["stop_loss_pct"], label: "Sell if the price falls", value: definition.stop_loss_pct,
+      unit: "%", min: Math.min(r.min, definition.stop_loss_pct),
+      max: Math.max(r.max, definition.stop_loss_pct), step: r.step,
+      group: "Stop-loss", ruleKey: "stop", rule: "below your buy price",
+    });
+  }
+  return out;
 }
 
 export function setPath(obj: any, path: Path, value: number) {

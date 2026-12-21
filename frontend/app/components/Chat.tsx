@@ -1,4 +1,5 @@
 "use client";
+import { AlertTriangle, ArrowUp, Check, Info, SlidersHorizontal, Sparkles } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
 export type Turn = { role: "user" | "assistant"; content: string; view?: any };
@@ -9,7 +10,7 @@ const EXAMPLES = [
   "Buy when the MACD line crosses above its signal line. Sell when it crosses below. Stop-loss 4%.",
 ];
 
-export default function Chat({ thread, busy, error, approvedIndex, saving, onSend, onApprove }: {
+export default function Chat({ thread, busy, error, approvedIndex, saving, onSend, onApprove, onTune }: {
   thread: Turn[];
   busy: boolean;
   error: string;
@@ -17,10 +18,19 @@ export default function Chat({ thread, busy, error, approvedIndex, saving, onSen
   saving: boolean;
   onSend: (text: string) => void;
   onApprove: (index: number) => void;
+  onTune: () => void;
 }) {
   const [text, setText] = useState("");
   const end = useRef<HTMLDivElement>(null);
+  const box = useRef<HTMLTextAreaElement>(null);
+
   useEffect(() => { end.current?.scrollIntoView({ behavior: "smooth" }); }, [thread, busy]);
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 140)}px`;
+  }, [text]);
 
   function submit() {
     if (!text.trim() || busy) return;
@@ -32,52 +42,80 @@ export default function Chat({ thread, busy, error, approvedIndex, saving, onSen
     <div className="chat">
       <div className="thread">
         {!thread.length && (
-          <div className="hint">
+          <div className="hello">
+            <h3>What&apos;s your trading idea?</h3>
             <p>Describe when to buy and when to sell. I turn it into exact rules for you to
-              approve. I never pick stocks or predict prices.</p>
+              approve, then you can test it on real history. I never pick stocks or predict prices.</p>
             {EXAMPLES.map((e) => (
-              <button key={e} className="example" onClick={() => setText(e)}>{e}</button>
+              <button key={e} className="example" onClick={() => setText(e)}>
+                <Sparkles size={15} /> <span>{e}</span>
+              </button>
             ))}
           </div>
         )}
+
         {thread.map((t, i) => t.role === "user" ? (
-          <div key={i} className="bubble user">{t.content}</div>
+          <div key={i} className="msg-user">{t.content}</div>
         ) : (
-          <div key={i} className="bubble ai">
-            {t.view.status !== "ready" && (
-              <>
-                <div className="tag">{t.view.status === "unsupported" ? "Not supported" : "Need to know"}</div>
-                {t.view.questions.map((q: string) => <p key={q}>{q}</p>)}
-              </>
-            )}
-            {t.view.status === "ready" && (
-              <>
-                <div className="tag">Interpreted rules</div>
-                <pre className="rules">{t.view.rules}</pre>
-                {t.view.assumptions.map((a: string) => <p key={a} className="muted">Assumed: {a}</p>)}
-                {t.view.unstated.map((u: string) => (
-                  <p key={u} className="warn">You did not type this, please check: {u}</p>
-                ))}
-                {approvedIndex === i
-                  ? <div className="ok">Approved and saved to your library</div>
-                  : i === thread.length - 1 && (
-                    <button disabled={saving} onClick={() => onApprove(i)}>
-                      {saving ? "Saving…" : "Approve these rules"}
+          <div key={i} className="msg-ai">
+            <span className="avatar"><Sparkles size={14} /></span>
+            <div className="ai-card">
+              {t.view.status !== "ready" && (
+                <>
+                  <div className="label">{t.view.status === "unsupported" ? "Not supported yet" : "One more detail"}</div>
+                  {t.view.questions.map((q: string) => <p key={q}>{q}</p>)}
+                </>
+              )}
+              {t.view.status === "ready" && (
+                <>
+                  <div className="label">Interpreted rules</div>
+                  <pre className="rules">{t.view.rules}</pre>
+                  {t.view.assumptions.map((a: string) => (
+                    <div key={a} className="callout"><Info size={14} /> Assumed: {a}</div>
+                  ))}
+                  {t.view.unstated.map((u: string) => (
+                    <div key={u} className="callout warn">
+                      <AlertTriangle size={14} /> You did not type this, please check: {u}
+                    </div>
+                  ))}
+                  {approvedIndex === i ? (
+                    <>
+                      <div className="approved"><Check size={16} /> Approved and saved</div>
+                      <button className="btn secondary small" style={{ marginTop: 10 }} onClick={onTune}>
+                        <SlidersHorizontal size={13} /> Tune the numbers
+                      </button>
+                    </>
+                  ) : i === thread.length - 1 && (
+                    <button className="btn" style={{ marginTop: 6 }} disabled={saving} onClick={() => onApprove(i)}>
+                      <Check size={15} /> {saving ? "Saving…" : "Approve these rules"}
                     </button>
                   )}
-              </>
-            )}
+                </>
+              )}
+            </div>
           </div>
         ))}
-        {busy && <div className="bubble ai muted">Reading your idea. This can take a minute…</div>}
-        {error && <div className="bubble ai warn">{error}</div>}
+
+        {busy && (
+          <div className="msg-ai">
+            <span className="avatar"><Sparkles size={14} /></span>
+            <div className="ai-card"><span className="typing"><i /><i /><i /></span></div>
+          </div>
+        )}
+        {error && <div className="callout warn"><AlertTriangle size={14} /> {error}</div>}
         <div ref={end} />
       </div>
+
       <div className="composer">
-        <textarea rows={3} value={text} placeholder={thread.length ? "Answer, or describe a change" : "Describe your strategy"}
-          onChange={(e) => setText(e.target.value)}
-          onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
-        <button disabled={busy || !text.trim()} onClick={submit}>Send</button>
+        <div className="composer-box">
+          <textarea ref={box} rows={1} value={text}
+            placeholder={thread.length ? "Answer, or describe a change" : "Describe your strategy"}
+            onChange={(e) => setText(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }} />
+          <button className="btn icon" aria-label="Send" disabled={busy || !text.trim()} onClick={submit}>
+            <ArrowUp size={17} />
+          </button>
+        </div>
       </div>
     </div>
   );
