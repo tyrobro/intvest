@@ -130,7 +130,9 @@ class Strategy(Model):
     entry: Condition
     exit: Condition | None = None
     stop_loss_pct: float | None = Field(default=None, gt=0, lt=100)
-
+    # long: buy first, sell later. short: sell first, buy back later.
+    direction: Literal["long", "short"] = "long"
+    
     @model_validator(mode="after")
     def check_exit(self):
         if self.exit is None and self.stop_loss_pct is None:
@@ -138,12 +140,15 @@ class Strategy(Model):
         return self
 
     def describe(self) -> str:
+        short = self.direction == "short"
         exit_text = self.exit.text() if self.exit else "none"
         stop = (
-            f"{self.stop_loss_pct:g}% below entry price"
+            f"{self.stop_loss_pct:g}% {'above' if short else 'below'} entry price"
             if self.stop_loss_pct else "none"
         )
+        opening, closing = (("Sell short when: ", "Buy back when:   ") if short
+                            else ("Buy when:  ", "Sell when: "))
         return (
-            f"{self.name}\nBuy when:  {self.entry.text()}\n"
-            f"Sell when: {exit_text}\nStop-loss: {stop}"
+            f"{self.name}\n{opening}{self.entry.text()}\n"
+            f"{closing}{exit_text}\nStop-loss: {stop}"
         )

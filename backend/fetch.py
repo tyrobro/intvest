@@ -2,17 +2,20 @@ import sys
 
 import pandas as pd
 
+from app.instruments import classify
 from app.market_data import load_prices
 from app.quality import check_prices
 
-symbols = sys.argv[1:]
+args = sys.argv[1:]
+market = "global" if args[:1] == ["--global"] else "india"
+symbols = args[1:] if market == "global" else args
 if not symbols:
-    sys.exit("Usage: python fetch.py SYMBOL [SYMBOL ...]")
+    sys.exit("Usage: python fetch.py [--global] SYMBOL [SYMBOL ...]")
 
 START = "2018-01-01"
 for symbol in symbols:
     try:
-        df = load_prices(symbol, START)
+        df = load_prices(classify(symbol, market).ticker, START)
     except ValueError as error:
         print(error)
         continue

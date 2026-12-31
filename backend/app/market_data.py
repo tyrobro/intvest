@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pandas as pd
 import yfinance as yf
+import re
 
 CACHE_DIR = Path(__file__).resolve().parent.parent / "data_cache"
 PRICES = ["open", "high", "low", "close"]
@@ -22,14 +23,13 @@ def standardise(raw: pd.DataFrame) -> pd.DataFrame:
     return df
 
 
-def download(symbol: str, start: str, end: str) -> pd.DataFrame:
-    """Download daily NSE candles. The end date is excluded."""
-    ticker = symbol if symbol.startswith("^") else f"{symbol}.NS"
+def download(ticker: str, start: str, end: str) -> pd.DataFrame:
+    """Download daily candles for an exact Yahoo ticker. The end date is excluded."""
     raw = yf.Ticker(ticker).history(
         start=start, end=end, interval="1d", auto_adjust=False, actions=True
     )
     if raw.empty:
-        raise ValueError(f"No data for {symbol}. Check the symbol and dates.")
+        raise ValueError(f"No data for {ticker}. Check the symbol and dates.")
     return standardise(raw)
 
 
@@ -38,17 +38,19 @@ def clean(df: pd.DataFrame) -> pd.DataFrame:
     return df[(df[PRICES] > 0).all(axis=1)]
 
 
-def load_prices(symbol: str, start: str, end: str | None = None,
+def load_prices(ticker: str, start: str, end: str | None = None,
                 refresh: bool = False) -> pd.DataFrame:
-    symbol = symbol.strip().upper()
+    """The ticker is used exactly as given: RELIANCE.NS, AAPL, GC=F, BTC-USD."""
+    ticker = ticker.strip().upper()
     today = date.today().isoformat()
     end = min(end or today, today)  # never include today's unfinished candle
-    path = CACHE_DIR / f"{symbol}_{start}_{end}_{CACHE_VERSION}.csv"
+    safe = re.sub(r"[^A-Z0-9._-]", "_", ticker)  # it becomes part of a file name
+    path = CACHE_DIR / f"{safe}_{start}_{end}_{CACHE_VERSION}.csv"
 
     if path.exists() and not refresh:
         return pd.read_csv(path, index_col="date", parse_dates=True)
 
-    df = clean(download(symbol, start, end))
+    df = clean(download(ticker, start, end))
     CACHE_DIR.mkdir(exist_ok=True)
     df.to_csv(path)
     return df

@@ -39,6 +39,7 @@ class Rules(Model):
 
 class Draft(Model):
     name: str
+    direction: Literal["long" ,"short"]
     entry: Rules
     exit: Rules | None
     stop_loss_pct: float | None
@@ -65,7 +66,11 @@ SYSTEM = """You translate a trader's idea into rules for a backtesting tool.
 You are a translator, not an adviser: never suggest stocks, trades or
 strategies, and never judge the idea. Reply only with JSON.
 
-Scope: daily candles, buying only, one position at a time.
+Scope: daily candles and one position at a time. A strategy is either long (buy
+first, sell later) or short (sell short first, buy back later).
+direction is "long" unless the idea says to short, sell short or profit from a
+fall. For a short strategy, entry is when to sell short and exit is when to buy
+back. A stop-loss on a short is the percent the price rises above the sale price.
 
 Operands:
 {"type":"price","field":"open|high|low|close|volume"}
@@ -85,8 +90,9 @@ Choose the status:
 oversold, high volume, breakout), or the entry or the exit is missing. Ask
 short questions. You may list supported ways to measure the term, without
 recommending one. draft is null.
-"unsupported": the idea needs something not listed above, such as short
-selling, intraday, options, take-profit, trailing stop, highest or lowest of
+"unsupported": the idea needs something not listed above, such as
+intraday, options, a strategy that is long at some times and short at
+others, take-profit, trailing stop, highest or lowest of
 N days, average volume, Bollinger bands, candle patterns or company
 fundamentals. Say what is unsupported in questions. Never swap in something
 similar. draft is null.
@@ -182,6 +188,7 @@ def _build(content: str, user_text: str) -> Interpretation:
         "entry": _condition(draft.entry),
         "exit": _condition(draft.exit) if draft.exit else None,
         "stop_loss_pct": draft.stop_loss_pct,
+        "direction": draft.direction,
     })
     return Interpretation(
         status="ready", reply=content, assumptions=reply.assumptions,

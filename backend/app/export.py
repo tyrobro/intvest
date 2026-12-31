@@ -141,8 +141,8 @@ def header(strategy: Strategy, language: str, file: str, stem: str,
 PYTHON = '''@@HEADER@@
 import numpy as np
 
-STOP_LOSS_PCT = @@STOP@@  # percent below your buy price, or None
-
+STOP_LOSS_PCT = @@STOP@@  # percent beyond your entry price, or None
+DIRECTION = "@@DIRECTION@@"  # "long" or "short"
 
 def _window_mean(x, period):
     out = np.full(len(x), np.nan)
@@ -281,7 +281,8 @@ PY_SYNTAX = {
 RUST = '''@@HEADER@@
 #![allow(dead_code)]
 
-pub const STOP_LOSS_PCT: Option<f64> = @@STOP@@; // percent below your buy price
+pub const STOP_LOSS_PCT: Option<f64> = @@STOP@@; // percent beyond your entry price
+pub const DIRECTION: &str = "@@DIRECTION@@"; // "long" or "short"
 
 pub struct Bars {
     pub open: Vec<f64>,
@@ -457,7 +458,8 @@ RUST_SYNTAX = {
 JAVASCRIPT = '''@@HEADER@@
 "use strict";
 
-const STOP_LOSS_PCT = @@STOP@@; // percent below your buy price, or null
+const STOP_LOSS_PCT = @@STOP@@; // percent beyond your entry price, or null
+const DIRECTION = "@@DIRECTION@@"; // "long" or "short"
 
 const windowMean = (x, period) => {
   const out = new Array(x.length).fill(NaN);
@@ -541,7 +543,7 @@ function signals(bars) {
   return { entry, exit };
 }
 
-module.exports = { signals, STOP_LOSS_PCT };
+module.exports = { signals, STOP_LOSS_PCT, DIRECTION};
 
 if (require.main === module) {
   const fs = require("fs");
@@ -629,6 +631,7 @@ def generate(strategy: Strategy, language: str) -> dict:
     code = (spec["template"]
             .replace("@@HEADER@@", header(strategy, language, file, stem, cls))
             .replace("@@STOP@@", spec["stop"](strategy.stop_loss_pct))
+            .replace("@@DIRECTION@@", strategy.direction)
             .replace("@@FILE@@", file)
             .replace("@@STEM@@", stem)
             .replace("@@CLASS@@", cls)

@@ -14,7 +14,8 @@ CPP = '''@@HEADER@@
 using Series = std::vector<double>;
 using Flags = std::vector<bool>;
 
-constexpr double STOP_LOSS_PCT = @@STOP@@;  // percent below your buy price; 0 means none
+constexpr double STOP_LOSS_PCT = @@STOP@@;  // percent beyond your entry price; 0 means none
+constexpr const char* DIRECTION = "@@DIRECTION@@";  // "long" or "short"
 
 struct Bars { Series open, high, low, close, volume; };
 struct Macd { Series macd, signal, histogram; };
@@ -229,8 +230,11 @@ import (
 	"strings"
 )
 
-// StopLossPct is the percent below your buy price. 0 means no stop-loss.
+// StopLossPct is the percent beyond your entry price. 0 means no stop-loss.
 const StopLossPct = @@STOP@@
+
+// Direction is "long" or "short".
+const Direction = "@@DIRECTION@@"
 
 type Bars struct {
 	Open, High, Low, Close, Volume []float64
@@ -495,8 +499,11 @@ import java.util.List;
 import java.util.Locale;
 
 public class @@CLASS@@ {
-    /** Percent below your buy price. 0 means no stop-loss. */
+    /** Percent beyond your entry price. 0 means no stop-loss. */
     public static final double STOP_LOSS_PCT = @@STOP@@;
+
+    /** "long" or "short". */
+    public static final String DIRECTION = "@@DIRECTION@@";
 
     public static final class Bars {
         public final double[] open, high, low, close, volume;

@@ -27,6 +27,7 @@ def arguments():
     parser.add_argument("--fraction", type=float, default=1.0)
     parser.add_argument("--brokerage", type=float, default=0.0)
     parser.add_argument("--slippage", type=float, default=0.05)
+    parser.add_argument("--market", choices=["india", "global"], default="india")
     return parser.parse_args()
 
 
@@ -34,7 +35,7 @@ def show(result):
     print(f"\n=== {result['symbol']}  {result['start']} to "
           f"{result['end']} ===")
     names = {"strategy": "Strategy", "buy_and_hold": "Buy & hold",
-             "nifty_50": "NIFTY 50"}
+             "benchmark": result["benchmark_name"] or "Benchmark"}
     columns = {names[k]: v for k, v in result["performance"].items() if v}
     print(f"{'':16}" + "".join(f"{name:>13}" for name in columns))
     for label, key, fmt in [
@@ -68,7 +69,7 @@ def main():
     report = run(BacktestRequest(
         strategy=strategy, symbols=args.symbols, start=args.start,
         end=args.end, capital=args.capital, fraction=args.fraction,
-        cost_pct=args.brokerage, slippage_pct=args.slippage,
+        cost_pct=args.brokerage, slippage_pct=args.slippage, market=args.market,
     ))
 
     print(report["rules"])

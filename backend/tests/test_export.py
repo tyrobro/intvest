@@ -230,3 +230,15 @@ def test_export_endpoint():
     java = client.post("/export", json={**body, "language": "java"}).json()
     assert java["filename"] == "StrategyMyIdea.java"
     assert "public class StrategyMyIdea" in java["code"]
+    
+@pytest.mark.parametrize("language", LANGUAGES)
+def test_a_short_strategy_says_so_in_every_language(language):
+    short = Strategy.model_validate({"version": 1, "name": "fade", "direction": "short",
+                                     **STRATEGIES["sma_cross_with_rsi"]})
+    code = generate(short, language)["code"]
+    assert "SHORT strategy" in code
+    assert '"short"' in code                     # the DIRECTION constant
+    assert "5% above your sale price" in code
+    assert "@@" not in code
+    long_code = generate(strategy("sma_cross_with_rsi"), language)["code"]
+    assert '"long"' in long_code and "SHORT strategy" not in long_code

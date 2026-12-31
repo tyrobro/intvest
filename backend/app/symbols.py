@@ -1,4 +1,4 @@
-"""Checks that a symbol is a real NSE-listed share, using NSE's own list."""
+"""Checks that a symbol is a real NSE-listed share or ETF, using NSE's own lists."""
 import csv
 import difflib
 import io
@@ -7,13 +7,16 @@ from pathlib import Path
 
 import httpx2
 
-URL = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
-CACHE = Path(__file__).resolve().parent.parent / "data_cache" / "EQUITY_L.csv"
-MAX_AGE = 7 * 24 * 3600   # refresh the list weekly
+BASE = "https://nsearchives.nseindia.com/content/equities/"
+CACHE_DIR = Path(__file__).resolve().parent.parent / "data_cache"
+MAX_AGE = 7 * 24 * 3600   # refresh the lists weekly
 RETRY_AFTER = 600         # after a failed download, wait before trying again
 
-_names: set[str] | None = None
-_next_try = 0.0
+# Common ETFs, in case NSE's ETF list cannot be downloaded.
+BUILTIN_ETFS = {
+    "NIFTYBEES", "BANKBEES", "JUNIORBEES", "GOLDBEES", "SILVERBEES",
+    "LIQUIDBEES", "ITBEES", "PSUBNKBEES", "CPSEETF", "MON100",
+}
 
 
 def parse(text: str) -> set[str]:
@@ -26,37 +29,56 @@ def parse(text: str) -> set[str]:
     return found
 
 
-def _download() -> str | None:
-    try:
-        response = httpx2.get(
-            URL, timeout=20, follow_redirects=True,
-            headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
-        response.raise_for_status()
-        return response.text
-    except httpx2.HTTPError:
-        return None
+class Source:
+    """One downloadable list, cached on disk and remembered in memory."""
+
+    def __init__(self, file: str):
+        self.url = BASE + file
+        self.cache = CACHE_DIR / file
+        self.names: set[str] | None = None
+        self.next_try = 0.0
+
+    def _download(self) -> str | None:
+        try:
+            response = httpx2.get(
+                self.url, timeout=20, follow_redirects=True,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"})
+            response.raise_for_status()
+            return response.text
+        except httpx2.HTTPError:
+            return None
+
+    def get(self) -> set[str] | None:
+        if self.names is not None:
+            return self.names
+        if time.time() < self.next_try:
+            return None
+        fresh = (self.cache.exists()
+                 and time.time() - self.cache.stat().st_mtime < MAX_AGE)
+        text = self.cache.read_text(encoding="utf-8") if fresh else self._download()
+        if text and not fresh:
+            self.cache.parent.mkdir(exist_ok=True)
+            self.cache.write_text(text, encoding="utf-8")
+        if text is None and self.cache.exists():  # an old list beats none
+            text = self.cache.read_text(encoding="utf-8")
+        self.names = parse(text) if text else None
+        if not self.names:
+            self.names, self.next_try = None, time.time() + RETRY_AFTER
+        return self.names
+
+
+_equity = Source("EQUITY_L.csv")
+_etfs = Source("eq_etfseclist.csv")
+
+
+def etf_symbols() -> set[str]:
+    return (_etfs.get() or set()) | BUILTIN_ETFS
 
 
 def listed_symbols() -> set[str] | None:
-    """All NSE symbols, or None when the list cannot be had."""
-    global _names, _next_try
-    if _names is not None:
-        return _names
-    if time.time() < _next_try:
-        return None
-
-    fresh = CACHE.exists() and time.time() - CACHE.stat().st_mtime < MAX_AGE
-    text = CACHE.read_text(encoding="utf-8") if fresh else _download()
-    if text and not fresh:
-        CACHE.parent.mkdir(exist_ok=True)
-        CACHE.write_text(text, encoding="utf-8")
-    if text is None and CACHE.exists():  # an old list beats none
-        text = CACHE.read_text(encoding="utf-8")
-
-    _names = parse(text) if text else None
-    if not _names:
-        _names, _next_try = None, time.time() + RETRY_AFTER
-    return _names
+    """All NSE shares and ETFs, or None when the share list cannot be had."""
+    shares = _equity.get()
+    return None if shares is None else shares | etf_symbols()
 
 
 def unlisted_hint(symbol: str) -> str | None:

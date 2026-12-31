@@ -29,7 +29,7 @@ def client(monkeypatch):
             yield db
 
     def load(symbol, start):
-        if symbol == "MISSING":
+        if symbol.startswith("MISSING"):
             raise ValueError("No data for MISSING.")
         days = pd.date_range(start, "2020-12-31", freq="B")
         return pd.DataFrame(100.0, index=days,
@@ -100,3 +100,11 @@ def test_delete_removes_versions_and_results(client):
     assert client.get(f"/versions/{version_id}/backtests").status_code == 404
     assert client.get("/strategies").json() == []
     assert client.delete(f"/strategies/{saved['id']}").status_code == 404
+    
+def test_a_short_strategy_keeps_its_direction_when_saved(client):
+    short = {**STRATEGY, "direction": "short"}
+    saved = client.post("/strategies", json={"strategy": short}).json()
+    assert saved["versions"][0]["definition"]["direction"] == "short"
+    assert "Sell short when" in saved["versions"][0]["rules"]
+    older = client.post("/strategies", json={"strategy": STRATEGY}).json()  # no direction
+    assert older["versions"][0]["definition"]["direction"] == "long"

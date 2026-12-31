@@ -17,6 +17,14 @@ def ema_cross(direction):
 EMA_STRATEGY = {"version": 1, "name": "ema",
                 "entry": ema_cross("above"), "exit": ema_cross("below")}
 
+def rsi_compare(operator, level):
+    return {"type": "comparison", "left": {"type": "rsi", "period": 14},
+            "operator": operator, "right": {"type": "value", "value": level}}
+
+
+SHORT_STRATEGY = {"version": 1, "name": "fade", "direction": "short",
+                  "entry": rsi_compare(">", 70), "exit": rsi_compare("<", 50)}
+
 # (idea, expected status, expected rules when the status is "ready")
 CASES = [
     ("Buy when the 20-day SMA crosses above the 50-day SMA and RSI is above "
@@ -26,7 +34,9 @@ CASES = [
      "back below.", "ready", EMA_STRATEGY),
     ("Buy when momentum is strong.", "needs_clarification", None),
     ("Buy when RSI drops below 30.", "needs_clarification", None),
-    ("Short the stock when RSI goes above 70, cover below 50.",
+    ("Short the stock when RSI(14) goes above 70, cover when it is below 50.",
+     "ready", SHORT_STRATEGY),
+    ("Buy when RSI drops below 30 and short when it rises above 70.",
      "unsupported", None),
 ]
 
@@ -45,7 +55,7 @@ def canonical(node):
 
 def rules_of(strategy):
     return canonical(strategy.model_dump(
-        include={"entry", "exit", "stop_loss_pct"}))
+        include={"entry", "exit", "stop_loss_pct", "direction"}))
 
 
 def main():

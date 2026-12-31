@@ -13,8 +13,8 @@ RSI_ABOVE_50 = {
 IDEA = [{"role": "user", "content": "Buy if RSI is above 50, 5% stop"}]
 
 
-def reply(status="ready", exit_=None, stop=5, questions=()):
-    draft = {"name": "test", "stop_loss_pct": stop, "exit": exit_,
+def reply(status="ready", exit_=None, stop=5, questions=(), direction="long"):
+    draft = {"name": "test", "direction": direction, "stop_loss_pct": stop, "exit": exit_,
              "entry": {"operator": "AND", "conditions": [RSI_ABOVE_50]}}
     return json.dumps({"status": status, "questions": list(questions),
                        "assumptions": [], "draft": draft})
@@ -77,3 +77,15 @@ def test_impossible_rule_is_sent_back_to_the_model():
     result = interpret(IDEA, model(reply(exit_=impossible), reply()))
     assert result.status == "ready"
     assert result.strategy.exit is None
+    
+def test_a_short_idea_becomes_a_short_strategy():
+    result = interpret(IDEA, model(reply(direction="short")))
+    assert result.strategy.direction == "short"
+    assert "Sell short when" in result.rules and "above entry price" in result.rules
+
+
+def test_the_schema_the_model_must_follow_asks_for_a_direction():
+    from app.interpreter import Reply
+    draft = Reply.model_json_schema()["$defs"]["Draft"]
+    assert "direction" in draft["required"]
+    assert draft["properties"]["direction"]["enum"] == ["long", "short"]

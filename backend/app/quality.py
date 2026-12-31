@@ -20,7 +20,8 @@ def _issue(kind: str, severity: str, message: str, dates=None) -> dict:
 
 
 def check_prices(window: pd.DataFrame, start: pd.Timestamp,
-                 end: pd.Timestamp | None, today: date | None = None) -> dict:
+                 end: pd.Timestamp | None, today: date | None = None,
+                 expect_volume: bool = True, big_move: float = BIG_MOVE) -> dict:
     today = pd.Timestamp(today or date.today())
     wanted_end = min(end or today, today)
     first, last = window.index[0], window.index[-1]
@@ -46,11 +47,11 @@ def check_prices(window: pd.DataFrame, start: pd.Timestamp,
             "Days may be missing.", _dates(long_gaps.index)))
 
     moves = window["close"].pct_change().abs()
-    big = moves[moves > BIG_MOVE]
+    big = moves[moves > big_move]
     if len(big):
         issues.append(_issue(
             "big_moves", "warning",
-            f"Price moved more than {BIG_MOVE:.0%} in a day. A real crash and an "
+            f"Price moved more than {big_move:.0%} in a day. A real crash and an "
             "unadjusted split or bonus issue look the same, so check these dates.",
             _dates(big.index)))
 
@@ -64,7 +65,7 @@ def check_prices(window: pd.DataFrame, start: pd.Timestamp,
             "above it. That is a data error.", _dates(broken.index)))
 
     quiet = window[window["volume"] == 0]
-    if len(quiet):
+    if len(quiet) and expect_volume:
         issues.append(_issue(
             "no_volume", "info", f"{len(quiet)} day(s) show no volume.", _dates(quiet.index)))
 
